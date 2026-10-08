@@ -272,7 +272,7 @@ public final class GestureEngine {
     /// Consecutive open-hand frames before the `.pointer` trigger arms
     /// (~0.1 s at 30 fps): enough that a hand flashing through the pose in
     /// passing doesn't grab the cursor.
-    private static let triggerArmFrames = 4
+    private static let triggerArmFrames = 3
     /// Consecutive closed-hand frames before control disarms (~0.3 s):
     /// comfortably longer than any click gesture's engage transition, so
     /// closing the hand *into* a click can never drop control mid-gesture.
@@ -501,9 +501,11 @@ public final class GestureEngine {
         // 4a. Swipes: a 3/4-finger pose freezes the cursor; a flick fires.
         // Never during a press, a scroll or the two-hand criss-cross wave
         // (whose splayed hands are exactly the 4-finger pose).
+        // Four fingers only: the three-finger pose (pinky down) is exactly the
+        // pinky dip that right-clicks, so it can't also be a swipe pose.
         let swipePose: SwipeFingerCount? = (config.swipeEnabled && armed && press == nil
-            && !scroll.active && !crissCross.engaged && tracked.count == 1)
-            ? features?.swipeFingerCount() : nil
+            && !scroll.active && !crissCross.engaged && tracked.count == 1
+            && features?.swipeFingerCount() == .four) ? .four : nil
         if let fired = swipe.update(pose: swipePose,
                                     palm: features?.pointerPoint(.palmCenter),
                                     at: frame.time) {
@@ -719,12 +721,12 @@ public final class GestureEngine {
             let rightHeld = isHeld(.right)
             let middleHeld = isHeld(.middle)
             updateButton(.left, state: &leftButton, ratio: ratio,
-                         engage: config.engageRatio, release: config.releaseRatio,
+                         engage: config.dipEngageRatio, release: config.dipReleaseRatio,
                          confident: engageConfident(primary.hand),
                          blocked: rightHeld || middleHeld || scroll.active
                              || crissCross.engaged || sweeping || pointedParked
                              || trainedDwellBlock
-                             || pinchCrowded(by: .middle, features) || swipe.isEngaged
+                             || pinchCrowded(by: .middle, features)
                              || appSwitcher.active || lookUpLatch.engaged || zoom.active
                              || otherHandPinching(tracked, primary: primary.slotID)
                              || tipsGathered(features),
@@ -736,7 +738,8 @@ public final class GestureEngine {
                          blocked: leftHeld || middleHeld || scroll.active
                              || crissCross.engaged
                              || sweeping || pointedParked || trainedDwellBlock
-                             || pinchCrowded(by: .index, features) || swipe.isEngaged
+                             || pinchCrowded(by: .index, features)
+                             || thumbOnRightClickFinger(features)
                              || appSwitcher.active || lookUpLatch.engaged || zoom.active
                              || otherHandPinching(tracked, primary: primary.slotID)
                              || tipsGathered(features),
@@ -754,7 +757,7 @@ public final class GestureEngine {
         // hand doing nothing else, with index and middle clear of the thumb.
         let indexClear = (features?.pinchRatio(to: .index) ?? 0) > config.releaseRatio
         let middleClear = (features?.pinchRatio(to: .middle) ?? 0) > config.releaseRatio
-        let pinchBusy = !armed || press != nil || scroll.active || swipe.isEngaged
+        let pinchBusy = !armed || press != nil || scroll.active
             || crissCross.engaged || !indexClear || !middleClear
         if config.lookUpEnabled,
            lookUpLatch.update(ratio: features?.activePinchRatio(to: .ring),
@@ -982,8 +985,9 @@ public final class GestureEngine {
     /// The reach gate only guards *starting* a pinch: once held, a pinching
     /// finger's reach flickers (measured dips to ≈0.2 mid-pinch), and only
     /// real separation may release it.
+    /// Upstream's index-dip differential (index vs middle extent).
     private func clickRatio(_ features: HandFeatures?) -> Double? {
-        leftButton.engaged ? features?.pinchRatio(to: .index) : features?.activePinchRatio(to: .index)
+        features?.indexTapRatio()
     }
 
     /// The landmark that drives the cursor, per `config.pointerSource`. The
@@ -999,7 +1003,8 @@ public final class GestureEngine {
     /// Whether every joint the click ratio depends on is tracked confidently
     /// enough to *start* a press. Consulted only on the engage side.
     private func engageConfident(_ hand: Hand) -> Bool {
-        [HandJoint.thumbTip, .indexTip].allSatisfy {
+        // The dip differential needs both fingers' tip and knuckle.
+        [HandJoint.indexTip, .indexMCP, .middleTip, .middleMCP].allSatisfy {
             hand.confidence(for: $0) >= Self.engageConfidenceFloor
         }
     }
@@ -1122,6 +1127,14 @@ public final class GestureEngine {
         return [Finger.ring, .little].allSatisfy {
             (features.pinchRatio(to: $0) ?? .infinity) < config.strictEngageRatio
         }
+    }
+
+    /// The thumb closing on the right-click finger is the thumb–pinky app
+    /// switcher, not a dip.
+    private func thumbOnRightClickFinger(_ features: HandFeatures?) -> Bool {
+        guard let features, let finger = activeRightClickFinger,
+              let ratio = features.pinchRatio(to: finger) else { return false }
+        return ratio < config.releaseRatio + config.pinchApproachMargin
     }
 
     private func pinchApproaching(_ features: HandFeatures?) -> Bool {
@@ -1341,7 +1354,7 @@ public final class GestureEngine {
     /// has one. nil holds the current state, exactly as the left ratio does.
     private func rightRatio(_ features: HandFeatures?) -> Double? {
         guard let features, let finger = activeRightClickFinger else { return nil }
-        return rightButton.engaged ? features.pinchRatio(to: finger) : features.activePinchRatio(to: finger)
+        return features.fingerTapRatio(finger)
     }
 
     /// The right-click differential's own engage-side confidence gate: the
@@ -1379,7 +1392,8 @@ public final class GestureEngine {
     /// A dip differential's engage-side confidence gate: the dipping
     /// finger's tip and knuckle plus its reference neighbor's.
     private func dipEngageConfident(_ finger: Finger, _ hand: Hand) -> Bool {
-        [HandJoint.thumbTip, finger.tip].allSatisfy {
+        let reference = HandFeatures.tapReference(for: finger)
+        return [finger.tip, finger.mcp, reference.tip, reference.mcp].allSatisfy {
             hand.confidence(for: $0) >= Self.engageConfidenceFloor
         }
     }
@@ -1452,8 +1466,8 @@ public final class GestureEngine {
         // The tap differential idles near 1.0; a short ramp keeps the resting
         // ring near zero instead of showing a quarter-closed ring at rest.
         let span = 0.25
-        let progress = ((config.releaseRatio + span) - ratio)
-            / (config.releaseRatio + span - config.engageRatio)
+        let progress = ((config.dipReleaseRatio + span) - ratio)
+            / (config.dipReleaseRatio + span - config.dipEngageRatio)
         return min(max(progress, 0), 1)
     }
 

@@ -78,6 +78,12 @@ final class SettingsStore: ObservableObject {
             settings.gestures.adoptCurrentTuning()
             defaults.set(GestureConfig.tuningVersion, forKey: tuningKey)
         }
+        // The click went back to upstream's finger dip: the pinky dips to
+        // right-click again (interim builds saved the middle finger).
+        if !defaults.bool(forKey: "CameraControlsMigration.dipClick") {
+            settings.gestures.rightClickFinger = .little
+            defaults.set(true, forKey: "CameraControlsMigration.dipClick")
+        }
         if !defaults.bool(forKey: "CameraControlsMigration.fourUpOff") {
             settings.swipes.setAction(nil, fingers: .four, direction: .up)
             defaults.set(true, forKey: "CameraControlsMigration.fourUpOff")

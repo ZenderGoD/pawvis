@@ -416,9 +416,9 @@ private struct MouseSettingsTab: View {
             Divider()
 
             VStack(alignment: .leading, spacing: 5) {
-                Text("Click — pinch")
+                Text("Click — mouse tap")
                     .font(.callout)
-                CaptionText("Pinch your thumb and index fingertip to click; hold the pinch and move to drag. The cursor rides your \(store.settings.gestures.pointerSource.inlineName) and holds still while a pinch closes.")
+                CaptionText("Hold your hand open and dip your index finger like tapping a mouse button — keep the others up. Hold the dip and move to drag. The cursor rides your \(store.settings.gestures.pointerSource.inlineName).")
             }
 
             SettingToggle(
@@ -430,9 +430,9 @@ private struct MouseSettingsTab: View {
 
             LabeledSlider(
                 label: "Sensitivity",
-                caption: "Right = a looser pinch clicks. Left = the fingertips must touch.",
-                value: $store.settings.gestures.pinchEngageRatio,
-                range: 0.06...0.50)
+                caption: "Right = a lighter dip clicks. Left = the finger must dip further.",
+                value: $store.settings.gestures.dipSensitivity,
+                range: 0.30...0.60)
 
             LabeledSlider(
                 label: "Click vs. grab",
@@ -446,7 +446,7 @@ private struct MouseSettingsTab: View {
 
             SettingToggle(
                 title: "Right-click",
-                caption: "Pinch thumb and middle fingertip; hold and move to right-drag.",
+                caption: "Dip your pinky like a mouse button; hold it down to right-drag.",
                 isOn: $store.settings.gestures.rightClickEnabled)
 
             Divider()
@@ -481,10 +481,10 @@ private struct MouseSettingsTab: View {
 
             SettingToggle(
                 title: "Swipes",
-                caption: "Hold index, middle and ring up (3 fingers) or all four (4 fingers) — the cursor freezes — and flick your hand.",
+                caption: "With your hand open, make a quick flick. The cursor snaps back to where it was. (Three-finger swipes are off: that pose is the pinky-dip right-click.)",
                 isOn: $store.settings.gestures.swipeEnabled)
 
-            ForEach(SwipeFingerCount.allCases, id: \.self) { fingers in
+            ForEach([SwipeFingerCount.four], id: \.self) { fingers in
                 ForEach(SwipeDirection.allCases, id: \.self) { direction in
                     SettingRow(title: "\(fingers.rawValue) fingers, hand moves \(direction.rawValue)") {
                         GestureActionPicker(action: Binding(

@@ -197,9 +197,9 @@ struct WelcomeView: View {
                 caption: "The cursor rides your palm. A brief fist parks it.")
             gestureRow(
                 art: nil,
-                symbol: "hand.pinch.fill",
-                title: "Pinch thumb and index to click",
-                caption: "Hold the pinch and move to drag. Thumb–middle right-clicks.")
+                symbol: "hand.point.up.left.fill",
+                title: "Dip your index finger to click",
+                caption: "Like tapping a mouse button, hand open. Hold the dip to drag; dip your pinky to right-click.")
             Text("Everything else is in the Gesture Guide: scroll, swipes, app switching, zoom, custom gestures.")
                 .font(.callout)
                 .foregroundStyle(.secondary)

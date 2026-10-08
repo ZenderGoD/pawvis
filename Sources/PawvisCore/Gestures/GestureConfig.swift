@@ -87,6 +87,16 @@ public struct GestureConfig: Codable, Equatable, Sendable {
     public var engageRatio: Double { pinchEngageRatio }
     /// Release tracks engage by the hysteresis.
     public var releaseRatio: Double { engageRatio + pinchReleaseHysteresis }
+    // MARK: Dip click (upstream Pawvis)
+    /// The click is upstream's finger dip: hand open, dip the index finger
+    /// (left) or the pinky (right) like tapping a mouse button. The tap
+    /// differential idles near 1.0 and drops to ≈0.5 on a dip. This is the
+    /// Sensitivity slider (upstream's 0.45 default and 0.30…0.60 range).
+    public var dipSensitivity: Double = 0.45
+    public static let dipEngageFactor = 1.5
+    public var dipEngageRatio: Double { dipSensitivity * Self.dipEngageFactor }
+    public var dipReleaseRatio: Double { dipEngageRatio + 0.08 }
+
     /// Ring and pinky (Look Up, app switcher) need a true pinch: those
     /// fingers rest close to the thumb (measured ≈0.2–0.4) in a relaxed hand.
     public var strictEngageRatio: Double = 0.12
@@ -104,12 +114,12 @@ public struct GestureConfig: Codable, Equatable, Sendable {
     /// use, and dropping it barely disturbs the rest of the hand — but it
     /// can never be the finger already pressing the left button, so setting
     /// this to `.index` simply turns right-click off.
-    public var rightClickFinger: Finger = .middle
+    public var rightClickFinger: Finger = .little
     /// The right-click dip rides the same sensitivity slider and dip factor
     /// as the left button.
-    public var rightEngageRatio: Double { engageRatio }
+    public var rightEngageRatio: Double { dipEngageRatio }
     /// Release tracks engage by the same hysteresis as the left button.
-    public var rightReleaseRatio: Double { releaseRatio }
+    public var rightReleaseRatio: Double { dipReleaseRatio }
 
     // MARK: Middle click
     /// Dip a third finger to press the middle button. Off by default — two
@@ -165,7 +175,9 @@ public struct GestureConfig: Codable, Equatable, Sendable {
     /// After a pinch releases, the fingertip keeps springing back for a few
     /// frames; the cursor holds this long so it doesn't drift off the click
     /// (and so a double-click's second pinch lands where the first did).
-    public var releaseSettle: TimeInterval = 0.20
+    /// 0 (off) with the palm pointer and dip click, as upstream: neither a
+    /// dip nor a pinch moves the palm, so there is no spring-back to hide.
+    public var releaseSettle: TimeInterval = 0
 
     /// How long a pinch press waits before its mouse-down is posted, unless
     /// it is released (a click) or dragged first. The window in which a pinch
@@ -174,7 +186,10 @@ public struct GestureConfig: Codable, Equatable, Sendable {
     /// Measured: a real three-tip scroll pinch often closes one finger 0.3–1 s
     /// before the other, so the window is generous; quick clicks never feel
     /// it (they announce on release) and drags start as soon as they move.
-    public var pressAnnounceDelay: TimeInterval = 0.60
+    ///
+    /// 0 with the dip click: upstream posts the down the moment the finger
+    /// dips (a dip doesn't grow into the scroll pinch the way a pinch did).
+    public var pressAnnounceDelay: TimeInterval = 0
 
     // MARK: Swipes
     /// Hold index+middle+ring (3) or all four fingers (4) up — the cursor
@@ -292,7 +307,7 @@ public struct GestureConfig: Codable, Equatable, Sendable {
     /// Bump whenever a tuning default below changes: saved settings carry
     /// every value, so existing installs only pick up retuned defaults
     /// through `adoptCurrentTuning()` (run once per version by the app).
-    public static let tuningVersion = 2
+    public static let tuningVersion = 3
 
     /// Replace the engine tuning — thresholds, timings, smoothing — with the
     /// current defaults, keeping the user's own choices: switches, the
@@ -321,6 +336,7 @@ public struct GestureConfig: Codable, Equatable, Sendable {
         case controlTrigger
         case pinchEngageRatio, pinchReleaseHysteresis, pinchDebounceFrames
         case pinchApproachMargin, pressAnnounceDelay, pinchApproachMaxHold, releaseSettle
+        case dipSensitivity
         case swipeEnabled, swipeMinDistance, swipeWindow, swipeCooldown
         case lookUpEnabled, appSwitcherEnabled, appSwitcherStep
         case zoomEnabled, zoomStep
@@ -376,6 +392,9 @@ public struct GestureConfig: Codable, Equatable, Sendable {
         }
         if let v = try? c.decodeIfPresent(Double.self, forKey: .pinchApproachMargin) {
             pinchApproachMargin = v.clamped(to: 0...0.8)
+        }
+        if let v = try? c.decodeIfPresent(Double.self, forKey: .dipSensitivity) {
+            dipSensitivity = v.clamped(to: 0.30...0.60)
         }
         if let v = try? c.decodeIfPresent(TimeInterval.self, forKey: .releaseSettle) {
             releaseSettle = v.clamped(to: 0...0.6)

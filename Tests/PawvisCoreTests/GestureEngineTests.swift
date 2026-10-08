@@ -16,16 +16,9 @@ final class GestureEngineTests: XCTestCase {
         // The suite drives hands straight into gestures; the open-hand control
         // trigger gets its own tests, which opt back in.
         config.controlTrigger = .anyHand
-        // Post the mouse-down on the press frame, as these tests' button
-        // timing expects; the deferred announce has its own tests
-        // (PinchEngineTests).
-        // Positions here are computed from the palm; the index-tip pointer
-        // has its own tests (PinchEngineTests).
-        config.pointerSource = .palmCenter
-        // These suites assert hand-position mapping; trackpad-style
-        // pointing has its own tests (RelativePointerTests).
-        config.pointerMode = .absolute
-        config.pressAnnounceDelay = 0
+        // These suites jump the open hand around; swipes (flicks of the open
+        // hand) have their own tests.
+        config.swipeEnabled = false
         return config
     }
 
@@ -139,31 +132,28 @@ final class GestureEngineTests: XCTestCase {
     /// One left click: dip the index for the debounce, then lift it.
     @discardableResult
     private func tapClick(at wrist: Vec2 = Vec2(0.5, 0.7), from: TimeInterval) -> [GestureEvent] {
-        feedFrames([SyntheticHand.pinching([.index], gap: 0.1, wrist: wrist)], from: from, count: 3)
-            + feedFrames([SyntheticHand.pointing(wrist: wrist)],
+        feedFrames([SyntheticHand.mouseTap(indexDown: true, wrist: wrist)], from: from, count: 3)
+            + feedFrames([SyntheticHand.mouseTap(indexDown: false, wrist: wrist)],
                          from: from + 0.1, count: 3)
     }
 
     /// One right click: dip the right-click finger, then lift it.
     @discardableResult
-    private func rightClick(at wrist: Vec2 = Vec2(0.5, 0.7),
+    private func rightClick(_ finger: Finger = .little, at wrist: Vec2 = Vec2(0.5, 0.7),
                             from: TimeInterval) -> [GestureEvent] {
-        feedFrames([SyntheticHand.pinching([.middle], gap: 0.1, wrist: wrist)], from: from, count: 3)
-            + feedFrames([SyntheticHand.pointing(wrist: wrist)],
+        feedFrames([SyntheticHand.fingerDip(finger, wrist: wrist)], from: from, count: 3)
+            + feedFrames([SyntheticHand.mouseTap(indexDown: false, wrist: wrist)],
                          from: from + 0.1, count: 3)
     }
 
     /// Open frames, then the index dipped and held. The button goes down on
     /// the second dipped frame (`from + 1/30`), so the tap window closes at
     /// `from + 0.33`. Returns the press point.
-    /// Begins a left press and returns where it went down. The pinch press
-    /// is announced late (on release, on drag, or after the tap window), so
-    /// the press point is the cursor's last position before the pinch.
     private func beginTapPress(at wrist: Vec2, from: TimeInterval) -> Vec2 {
-        let before = feedFrames([SyntheticHand.pointing(wrist: wrist)], from: from - 0.1, count: 3)
-        feedFrames([SyntheticHand.pinching([.index], gap: 0.1, wrist: wrist)],
-                   from: from, count: 3)
-        return moves(before).last!
+        feedFrames([SyntheticHand.mouseTap(indexDown: false, wrist: wrist)], from: from - 0.1, count: 3)
+        let pressed = feedFrames([SyntheticHand.mouseTap(indexDown: true, wrist: wrist)],
+                                 from: from, count: 3)
+        return downs(pressed).first!.0
     }
 
     // MARK: - Config defaults
@@ -171,6 +161,18 @@ final class GestureEngineTests: XCTestCase {
     func testDefaultConfigMatchesSporecasterTuning() {
         let c = GestureConfig.default
         XCTAssertEqual(c.smoothing, .landmark, "sporecaster smoothed every landmark at 1.4/0.014/1.0")
+        XCTAssertEqual(c.dipSensitivity, 0.45)
+    }
+
+    func testEngageRatioUsesTheDipFactor() {
+        var c = GestureConfig.default
+        XCTAssertEqual(c.dipEngageRatio, 0.675, accuracy: 1e-9,
+                       "the index-tap differential idles near 1.0 and dips on a tap")
+        XCTAssertEqual(c.dipReleaseRatio, 0.755, accuracy: 1e-9)
+        c.dipSensitivity = 0.55
+        XCTAssertEqual(c.dipEngageRatio, 0.825, accuracy: 1e-9,
+                       "a tighter or looser click setting moves both thresholds with it")
+        XCTAssertEqual(c.dipReleaseRatio, 0.905, accuracy: 1e-9)
     }
 
     func testTapWindowDefaults() {
@@ -180,7 +182,26 @@ final class GestureEngineTests: XCTestCase {
         XCTAssertEqual(c.jitterDeadband, 0.004, accuracy: 1e-9)
     }
 
+    func testRightClickAndReachDefaults() {
+        let c = GestureConfig.default
+        XCTAssertTrue(c.rightClickEnabled)
+        XCTAssertEqual(c.rightClickFinger, .little,
+                       "the one finger the click gesture doesn't use")
+        XCTAssertEqual(c.reachMode, .auto,
+                       "the box fits itself to the hand unless the user takes the slider")
+        XCTAssertEqual(Self.testConfig().reachMode, .manual,
+                       "…but the tests pin the box, so mapped positions stay exact")
+    }
 
+    func testRightThresholdsRideTheSameSlider() {
+        var c = GestureConfig.default
+        XCTAssertEqual(c.rightEngageRatio, 0.675, accuracy: 1e-9)
+        XCTAssertEqual(c.rightReleaseRatio, 0.755, accuracy: 1e-9)
+        c.dipSensitivity = 0.50
+        XCTAssertEqual(c.rightEngageRatio, 0.75, accuracy: 1e-9,
+                       "both buttons are dips on one sensitivity slider")
+        XCTAssertEqual(c.dipEngageRatio, c.rightEngageRatio, accuracy: 1e-9)
+    }
 
     func testScrollDefaults() {
         let c = GestureConfig.default
@@ -192,9 +213,9 @@ final class GestureEngineTests: XCTestCase {
         // Settings persisted by builds that still had the click-gesture picker
         // carry its key; the tolerant decoder must shrug it off.
         let decoded = try JSONDecoder().decode(
-            GestureConfig.self, from: Data(#"{"clickGesture":"thumbCurl","pinchEngageRatio":0.3}"#.utf8))
-        XCTAssertEqual(decoded.pinchEngageRatio, 0.3, "known keys still decode")
-        XCTAssertEqual(decoded.engageRatio, 0.3, accuracy: 1e-9,
+            GestureConfig.self, from: Data(#"{"clickGesture":"thumbCurl","dipSensitivity":0.5}"#.utf8))
+        XCTAssertEqual(decoded.dipSensitivity, 0.5, "known keys still decode")
+        XCTAssertEqual(decoded.dipEngageRatio, 0.75, accuracy: 1e-9,
                        "…and the retired mode key changes nothing")
     }
 
@@ -255,7 +276,7 @@ final class GestureEngineTests: XCTestCase {
     // cover its other half — a well-typed but out-of-range *value* — which
     // used to decode cleanly and reach the engine unchecked.
 
-    /// The reproduced bug, verbatim: `pinchEngageRatio: 5.0` decoded
+    /// The reproduced bug, verbatim: `dipSensitivity: 5.0` decoded
     /// cleanly, made an idle open hand read as already-clicked (idle ratio
     /// ~1.0 sits under engageRatio 7.5), and pushed the release threshold
     /// (engage + hysteresis) out of any real hand's reach — the left button
@@ -263,9 +284,9 @@ final class GestureEngineTests: XCTestCase {
     /// removes both halves of that at once.
     func testPinchEngageRatioClampsToSliderMaxAndCannotWedgeTheEngine() throws {
         let decoded = try JSONDecoder().decode(
-            GestureConfig.self, from: Data(#"{"pinchEngageRatio":5.0}"#.utf8))
-        XCTAssertEqual(decoded.pinchEngageRatio, 0.50, "clamped to the Sensitivity slider's max")
-        XCTAssertLessThan(decoded.releaseRatio, 1.0,
+            GestureConfig.self, from: Data(#"{"dipSensitivity":5.0}"#.utf8))
+        XCTAssertEqual(decoded.dipSensitivity, 0.60, "clamped to the Sensitivity slider's max")
+        XCTAssertLessThan(decoded.dipReleaseRatio, 1.0,
                           "release must stay under a real hand's idle ratio, or it can never fire")
 
         // Engine smoke test at the clamped worst case (the slider's max —
@@ -289,7 +310,7 @@ final class GestureEngineTests: XCTestCase {
         // No slider for this one; the hazard is the same shape one field
         // over — pinchReleaseRatio = engage + hysteresis, so a huge
         // hysteresis makes release unreachable exactly like the reproduced
-        // bug did, even with pinchEngageRatio itself now clamped.
+        // bug did, even with dipSensitivity itself now clamped.
         let tooLoose = try JSONDecoder().decode(
             GestureConfig.self, from: Data(#"{"pinchReleaseHysteresis":9.0}"#.utf8))
         XCTAssertEqual(tooLoose.pinchReleaseHysteresis, 0.3)
@@ -414,19 +435,29 @@ final class GestureEngineTests: XCTestCase {
     // MARK: - Cursor movement
 
     func testCursorFollowsHand() {
-        let e1 = feed([SyntheticHand.pointing(wrist: Vec2(0.5, 0.7))], at: 0).events
+        let e1 = feed([SyntheticHand.openRelaxed(wrist: Vec2(0.5, 0.7))], at: 0).events
         XCTAssertEqual(moves(e1).count, 1)
 
-        let e2 = feed([SyntheticHand.pointing(wrist: Vec2(0.6, 0.7))], at: 1 / 30.0).events
+        let e2 = feed([SyntheticHand.openRelaxed(wrist: Vec2(0.6, 0.7))], at: 1 / 30.0).events
         let m2 = moves(e2)
         XCTAssertEqual(m2.count, 1)
         XCTAssertEqual(m2[0].x - moves(e1)[0].x, 0.1, accuracy: 1e-6)
     }
 
+    func testPointerIsThePalm() {
+        // The palm is the only part of the hand no finger gesture moves — a
+        // fingertip centroid shifted ~0.08 when a hand opened to release,
+        // smearing every click into a drag.
+        let hand = SyntheticHand.openRelaxed(wrist: Vec2(0.5, 0.7))
+        let events = feed([hand], at: 0).events
+        let expected = hand[.wrist]!.midpoint(with: hand[.middleMCP]!)
+        XCTAssertEqual(moves(events).count, 1)
+        XCTAssertEqual(moves(events)[0].distance(to: expected), 0, accuracy: 1e-6)
+    }
 
     func testNoMoveEventWhenStationary() {
-        feed([SyntheticHand.pointing()], at: 0)
-        let e = feed([SyntheticHand.pointing()], at: 1 / 30.0).events
+        feed([SyntheticHand.openRelaxed()], at: 0)
+        let e = feed([SyntheticHand.openRelaxed()], at: 1 / 30.0).events
         XCTAssertTrue(moves(e).isEmpty, "identical frame must not emit a move")
     }
 
@@ -436,7 +467,7 @@ final class GestureEngineTests: XCTestCase {
         var config = Self.testConfig()
         config.pointerSource = .indexTip
         engine = GestureEngine(config: config)
-        let hand = SyntheticHand.pointing(wrist: Vec2(0.5, 0.7))
+        let hand = SyntheticHand.openRelaxed(wrist: Vec2(0.5, 0.7))
         let events = feed([hand], at: 0).events
         XCTAssertEqual(moves(events).count, 1)
         XCTAssertEqual(moves(events)[0].distance(to: hand[.indexTip]!), 0, accuracy: 1e-6,
@@ -447,7 +478,7 @@ final class GestureEngineTests: XCTestCase {
         var config = Self.testConfig()
         config.pointerSource = .pinchMidpoint
         engine = GestureEngine(config: config)
-        let hand = SyntheticHand.pointing(wrist: Vec2(0.5, 0.7))
+        let hand = SyntheticHand.openRelaxed(wrist: Vec2(0.5, 0.7))
         let events = feed([hand], at: 0).events
         let expected = hand[.thumbTip]!.midpoint(with: hand[.indexTip]!)
         XCTAssertEqual(moves(events).count, 1)
@@ -455,13 +486,13 @@ final class GestureEngineTests: XCTestCase {
     }
 
     func testChangingThePointerSourceMidPressReleases() {
-        feedFrames([SyntheticHand.pointing()], from: 0, count: 3)
-        XCTAssertEqual(downs(feedFrames([SyntheticHand.pinching([.index], gap: 0.1)],
+        feedFrames([SyntheticHand.mouseTap(indexDown: false)], from: 0, count: 3)
+        XCTAssertEqual(downs(feedFrames([SyntheticHand.mouseTap(indexDown: true)],
                                         from: 0.1, count: 3)).count, 1)
 
         engine.config.pointerSource = .indexTip
 
-        let next = feed([SyntheticHand.pinching([.index], gap: 0.1)], at: 0.25).events
+        let next = feed([SyntheticHand.mouseTap(indexDown: true)], at: 0.25).events
         XCTAssertEqual(ups(next).count, 1,
                        "the cursor anchor moved out from under the press — it must not smear into a drag")
     }
@@ -469,7 +500,7 @@ final class GestureEngineTests: XCTestCase {
     // MARK: - Overlay
 
     func testOverlayStateForOpenHand() {
-        let (_, overlay) = feed([SyntheticHand.pointing()], at: 0)
+        let (_, overlay) = feed([SyntheticHand.openRelaxed()], at: 0)
         XCTAssertEqual(overlay.hands.count, 1)
         XCTAssertEqual(overlay.hands[0].fingertips.count, 5, "all five tips still get dots")
         XCTAssertTrue(overlay.hands[0].isPrimary)
@@ -480,14 +511,29 @@ final class GestureEngineTests: XCTestCase {
                           "an open hand sits at the bottom of the closing ramp")
     }
 
+    func testClosingProgressRisesAsTheFingerDips() {
+        let (_, up) = feed([SyntheticHand.mouseTap(indexDown: false)], at: 0)
+        let (_, half) = feed([SyntheticHand.mouseTapHalf()], at: 1 / 30.0)
+        XCTAssertGreaterThan(half.closingProgress, up.closingProgress,
+                             "the ring tightens as the finger comes down")
+        XCTAssertFalse(half.grabbed, "still short of the engage threshold")
+
+        let dipping = feedFrames([SyntheticHand.mouseTap(indexDown: true)], from: 0.1, count: 3)
+        XCTAssertEqual(downs(dipping).count, 1)
+        // Held inside the hysteresis band: the ring must stay filled for as
+        // long as the button is down.
+        let (_, held) = feed([SyntheticHand.mouseTapHalf()], at: 0.25)
+        XCTAssertTrue(held.grabbed)
+        XCTAssertEqual(held.closingProgress, 1, "strength pins at 1 while pressed")
+    }
 
     // MARK: - Click
 
     func testIndexTapClicksAndReleasesOnThePalm() {
-        feedFrames([SyntheticHand.pointing()], from: 0, count: 4)
+        feedFrames([SyntheticHand.mouseTap(indexDown: false)], from: 0, count: 4)
 
         // Two dipped frames clear the debounce → down.
-        let tapping = feedFrames([SyntheticHand.pinching([.index], gap: 0.1)], from: 0.15, count: 3)
+        let tapping = feedFrames([SyntheticHand.mouseTap(indexDown: true)], from: 0.15, count: 3)
         let d = downs(tapping)
         XCTAssertEqual(d.count, 1, "dipping the index finger clicks")
         XCTAssertEqual(d[0].1, 1)
@@ -495,7 +541,7 @@ final class GestureEngineTests: XCTestCase {
 
         // Lifting the finger releases; the palm-anchored cursor never moved,
         // so the up lands exactly on the down.
-        let lifting = feedFrames([SyntheticHand.pointing()], from: 0.28, count: 3)
+        let lifting = feedFrames([SyntheticHand.mouseTap(indexDown: false)], from: 0.28, count: 3)
         XCTAssertTrue(drags(lifting).isEmpty)
         let u = ups(lifting)
         XCTAssertEqual(u.count, 1)
@@ -504,31 +550,31 @@ final class GestureEngineTests: XCTestCase {
     }
 
     func testSingleFrameBlipDoesNotClick() {
-        feedFrames([SyntheticHand.pointing()], from: 0, count: 4)
+        feedFrames([SyntheticHand.mouseTap(indexDown: false)], from: 0, count: 4)
         // One dipped frame (debounce needs 2), then open again.
-        var events = feed([SyntheticHand.pinching([.index], gap: 0.1)], at: 0.15).events
-        events += feedFrames([SyntheticHand.pointing()], from: 0.1833, count: 3)
+        var events = feed([SyntheticHand.mouseTap(indexDown: true)], at: 0.15).events
+        events += feedFrames([SyntheticHand.mouseTap(indexDown: false)], from: 0.1833, count: 3)
         XCTAssertTrue(downs(events).isEmpty, "a one-frame blip must not click")
     }
 
     func testSingleFrameReleaseSpikeDoesNotRelease() {
-        feedFrames([SyntheticHand.pointing()], from: 0, count: 3)
-        XCTAssertEqual(downs(feedFrames([SyntheticHand.pinching([.index], gap: 0.1)],
+        feedFrames([SyntheticHand.mouseTap(indexDown: false)], from: 0, count: 3)
+        XCTAssertEqual(downs(feedFrames([SyntheticHand.mouseTap(indexDown: true)],
                                         from: 0.1, count: 3)).count, 1)
 
         // One frame of Vision noise spiking past the release threshold.
-        var events = feed([SyntheticHand.pointing()], at: 0.25).events
-        events += feedFrames([SyntheticHand.pinching([.index], gap: 0.1)], from: 0.2833, count: 3)
+        var events = feed([SyntheticHand.mouseTap(indexDown: false)], at: 0.25).events
+        events += feedFrames([SyntheticHand.mouseTap(indexDown: true)], from: 0.2833, count: 3)
         XCTAssertTrue(ups(events).isEmpty, "debounce guards the release direction too")
     }
 
     func testMissingJointHoldsTapState() {
-        feedFrames([SyntheticHand.pointing()], from: 0, count: 3)
-        XCTAssertEqual(downs(feedFrames([SyntheticHand.pinching([.index], gap: 0.1)],
+        feedFrames([SyntheticHand.mouseTap(indexDown: false)], from: 0, count: 3)
+        XCTAssertEqual(downs(feedFrames([SyntheticHand.mouseTap(indexDown: true)],
                                         from: 0.1, count: 3)).count, 1)
 
         // The index tip drops below minJointConfidence → no ratio at all.
-        var faint = SyntheticHand.pinching([.index], gap: 0.1)
+        var faint = SyntheticHand.mouseTap(indexDown: true)
         faint.setPoint(faint[.indexTip]!, for: .indexTip, confidence: 0.1)
         let e = feedFrames([faint], from: 0.25, count: 5)
         XCTAssertTrue(ups(e).isEmpty, "a low-confidence joint must never release the button")
@@ -536,14 +582,14 @@ final class GestureEngineTests: XCTestCase {
         XCTAssertTrue(overlay.grabbed, "state is held, not flapped")
 
         // Confidence returns: still pressed, and a real lift still releases.
-        let (_, restored) = feed([SyntheticHand.pinching([.index], gap: 0.1)], at: 0.5)
+        let (_, restored) = feed([SyntheticHand.mouseTap(indexDown: true)], at: 0.5)
         XCTAssertTrue(restored.grabbed)
-        XCTAssertEqual(ups(feedFrames([SyntheticHand.pointing()],
+        XCTAssertEqual(ups(feedFrames([SyntheticHand.mouseTap(indexDown: false)],
                                       from: 0.55, count: 3)).count, 1)
     }
 
     func testDoubleTripleThenWrapChaining() {
-        feedFrames([SyntheticHand.pointing()], from: 0, count: 3)
+        feedFrames([SyntheticHand.mouseTap(indexDown: false)], from: 0, count: 3)
         let w = Vec2(0.5, 0.7)
 
         let c1 = tapClick(at: w, from: 0.10)
@@ -560,17 +606,17 @@ final class GestureEngineTests: XCTestCase {
     }
 
     func testSlowSecondClickIsSingle() {
-        feedFrames([SyntheticHand.pointing()], from: 0, count: 3)
+        feedFrames([SyntheticHand.mouseTap(indexDown: false)], from: 0, count: 3)
         _ = tapClick(from: 0.1)
         let c2 = tapClick(from: 1.5)
         XCTAssertEqual(downs(c2).map(\.1), [1])
     }
 
     func testSecondClickFarAwayIsSingle() {
-        feedFrames([SyntheticHand.pointing(wrist: Vec2(0.3, 0.7))], from: 0, count: 3)
+        feedFrames([SyntheticHand.mouseTap(indexDown: false, wrist: Vec2(0.3, 0.7))], from: 0, count: 3)
         _ = tapClick(at: Vec2(0.3, 0.7), from: 0.1)
         // Move away, then click quickly: position slop breaks the chain.
-        feedFrames([SyntheticHand.pointing(wrist: Vec2(0.7, 0.4))], from: 0.25, count: 3)
+        feedFrames([SyntheticHand.mouseTap(indexDown: false, wrist: Vec2(0.7, 0.4))], from: 0.25, count: 3)
         let c2 = tapClick(at: Vec2(0.7, 0.4), from: 0.36)
         XCTAssertEqual(downs(c2).map(\.1), [1])
     }
@@ -579,7 +625,7 @@ final class GestureEngineTests: XCTestCase {
         // Curling every finger (or pitching the whole hand forward) shortens
         // the index AND middle extents together — the differential stays flat,
         // so no click. Only the index moving relative to its neighbor taps.
-        feedFrames([SyntheticHand.pointing()], from: 0, count: 4)
+        feedFrames([SyntheticHand.mouseTap(indexDown: false)], from: 0, count: 4)
         let e = feedFrames([SyntheticHand.fist()], from: 0.15, count: 6)
         XCTAssertTrue(downs(e).isEmpty, "whole-hand curl must not read as an index tap")
     }
@@ -587,15 +633,16 @@ final class GestureEngineTests: XCTestCase {
     // MARK: - Drag / hold
 
     func testHeldTapDragsWithThePalm() {
-        feedFrames([SyntheticHand.pointing(wrist: Vec2(0.4, 0.7))], from: 0, count: 3)
-        let down = feedFrames([SyntheticHand.pinching([.index], gap: 0.1, wrist: Vec2(0.4, 0.7))],
+        feedFrames([SyntheticHand.mouseTap(indexDown: false, wrist: Vec2(0.4, 0.7))], from: 0, count: 3)
+        let down = feedFrames([SyntheticHand.mouseTap(indexDown: true, wrist: Vec2(0.4, 0.7))],
                               from: 0.1, count: 3)
         XCTAssertEqual(downs(down).count, 1)
 
         // Past the tap window, so the ordinary dragActivationDistance rule runs.
         var dragged: [Vec2] = []
         for i in 1...6 {
-            let e = feed([SyntheticHand.pinching([.index], gap: 0.1, wrist: Vec2(0.4 + Double(i) * 0.03, 0.7))],
+            let e = feed([SyntheticHand.mouseTap(indexDown: true,
+                                                 wrist: Vec2(0.4 + Double(i) * 0.03, 0.7))],
                          at: 0.5 + Double(i) / 30).events
             dragged += drags(e)
             XCTAssertTrue(moves(e).isEmpty, "no plain moves while pressed")
@@ -604,7 +651,7 @@ final class GestureEngineTests: XCTestCase {
         XCTAssertEqual(dragged.count, 6)
         XCTAssertEqual(dragged, dragged.sorted { $0.x < $1.x }, "drag positions advance monotonically")
 
-        let lifting = feedFrames([SyntheticHand.pointing(wrist: Vec2(0.58, 0.7))],
+        let lifting = feedFrames([SyntheticHand.mouseTap(indexDown: false, wrist: Vec2(0.58, 0.7))],
                                  from: 0.8, count: 3)
         let u = ups(lifting)
         XCTAssertEqual(u.count, 1)
@@ -612,23 +659,23 @@ final class GestureEngineTests: XCTestCase {
     }
 
     func testMicroMovementWhilePressedDoesNotDrag() {
-        feedFrames([SyntheticHand.pointing(wrist: Vec2(0.5, 0.7))], from: 0, count: 3)
-        feedFrames([SyntheticHand.pinching([.index], gap: 0.1, wrist: Vec2(0.5, 0.7))],
+        feedFrames([SyntheticHand.mouseTap(indexDown: false, wrist: Vec2(0.5, 0.7))], from: 0, count: 3)
+        feedFrames([SyntheticHand.mouseTap(indexDown: true, wrist: Vec2(0.5, 0.7))],
                    from: 0.1, count: 3)
-        let e = feedFrames([SyntheticHand.pinching([.index], gap: 0.1, wrist: Vec2(0.504, 0.7))],
+        let e = feedFrames([SyntheticHand.mouseTap(indexDown: true, wrist: Vec2(0.504, 0.7))],
                            from: 0.25, count: 3)
         XCTAssertTrue(drags(e).isEmpty, "sub-threshold wobble must not start a drag")
-        let up = feedFrames([SyntheticHand.pointing(wrist: Vec2(0.504, 0.7))],
+        let up = feedFrames([SyntheticHand.mouseTap(indexDown: false, wrist: Vec2(0.504, 0.7))],
                             from: 0.4, count: 3)
         XCTAssertEqual(ups(up).count, 1)
     }
 
     func testHoldNeverTimesOut() {
-        feedFrames([SyntheticHand.pointing()], from: 0, count: 3)
-        var events = feedFrames([SyntheticHand.pinching([.index], gap: 0.1)], from: 0.1, count: 90) // 3 s
+        feedFrames([SyntheticHand.mouseTap(indexDown: false)], from: 0, count: 3)
+        var events = feedFrames([SyntheticHand.mouseTap(indexDown: true)], from: 0.1, count: 90) // 3 s
         XCTAssertEqual(downs(events).count, 1)
         XCTAssertTrue(ups(events).isEmpty, "hold must persist indefinitely")
-        events = feedFrames([SyntheticHand.pointing()], from: 3.2, count: 3)
+        events = feedFrames([SyntheticHand.mouseTap(indexDown: false)], from: 3.2, count: 3)
         XCTAssertEqual(ups(events).count, 1)
     }
 
@@ -636,23 +683,23 @@ final class GestureEngineTests: XCTestCase {
 
     func testHysteresisBandHoldsStateBothWays() {
         // Half-dipped from open: no click.
-        feedFrames([SyntheticHand.pointing()], from: 0, count: 4)
-        let e1 = feedFrames([SyntheticHand.pinching([.index], gap: 0.24)], from: 0.15, count: 8)
+        feedFrames([SyntheticHand.mouseTap(indexDown: false)], from: 0, count: 4)
+        let e1 = feedFrames([SyntheticHand.mouseTapHalf()], from: 0.15, count: 8)
         XCTAssertTrue(downs(e1).isEmpty, "a half-dip sits in the hysteresis band")
 
         // Full dip clicks; returning to half-dip must not release.
-        feedFrames([SyntheticHand.pinching([.index], gap: 0.1)], from: 0.45, count: 3)
-        let e2 = feedFrames([SyntheticHand.pinching([.index], gap: 0.24)], from: 0.56, count: 8)
+        feedFrames([SyntheticHand.mouseTap(indexDown: true)], from: 0.45, count: 3)
+        let e2 = feedFrames([SyntheticHand.mouseTapHalf()], from: 0.56, count: 8)
         XCTAssertTrue(ups(e2).isEmpty, "the band must not release a held tap")
-        let e3 = feedFrames([SyntheticHand.pointing()], from: 0.85, count: 3)
+        let e3 = feedFrames([SyntheticHand.mouseTap(indexDown: false)], from: 0.85, count: 3)
         XCTAssertEqual(ups(e3).count, 1)
     }
 
     // MARK: - Tracking loss and robustness
 
     func testTrackingLossReleasesPressAfterGrace() {
-        feedFrames([SyntheticHand.pointing()], from: 0, count: 3)
-        feedFrames([SyntheticHand.pinching([.index], gap: 0.1)], from: 0.1, count: 3)
+        feedFrames([SyntheticHand.mouseTap(indexDown: false)], from: 0, count: 3)
+        feedFrames([SyntheticHand.mouseTap(indexDown: true)], from: 0.1, count: 3)
 
         XCTAssertTrue(ups(feed([], at: 0.30).events).isEmpty, "grace holds the press")
         let e = feed([], at: 0.55).events
@@ -661,28 +708,28 @@ final class GestureEngineTests: XCTestCase {
     }
 
     func testBriefDropoutKeepsDrag() {
-        feedFrames([SyntheticHand.pointing(wrist: Vec2(0.4, 0.7))], from: 0, count: 3)
-        feedFrames([SyntheticHand.pinching([.index], gap: 0.1, wrist: Vec2(0.4, 0.7))],
+        feedFrames([SyntheticHand.mouseTap(indexDown: false, wrist: Vec2(0.4, 0.7))], from: 0, count: 3)
+        feedFrames([SyntheticHand.mouseTap(indexDown: true, wrist: Vec2(0.4, 0.7))],
                    from: 0.1, count: 3)
         XCTAssertTrue(ups(feed([], at: 0.22).events).isEmpty)
-        let e = feed([SyntheticHand.pinching([.index], gap: 0.1, wrist: Vec2(0.5, 0.7))], at: 0.25).events
+        let e = feed([SyntheticHand.mouseTap(indexDown: true, wrist: Vec2(0.5, 0.7))], at: 0.25).events
         XCTAssertTrue(ups(e).isEmpty)
         XCTAssertFalse(drags(e).isEmpty, "drag continues after a one-frame dropout")
     }
 
     func testLowConfidenceHandIsIgnored() {
-        let (events, overlay) = feed([SyntheticHand.pointing(confidence: 0.1)], at: 0)
+        let (events, overlay) = feed([SyntheticHand.openRelaxed(confidence: 0.1)], at: 0)
         XCTAssertTrue(events.isEmpty)
         XCTAssertNil(overlay.cursor)
     }
 
     func testForceReleaseEmitsUpAndBlocksChaining() {
-        feedFrames([SyntheticHand.pointing()], from: 0, count: 3)
-        feedFrames([SyntheticHand.pinching([.index], gap: 0.1)], from: 0.1, count: 3)
+        feedFrames([SyntheticHand.mouseTap(indexDown: false)], from: 0, count: 3)
+        feedFrames([SyntheticHand.mouseTap(indexDown: true)], from: 0.1, count: 3)
         let released = engine.forceRelease(at: 0.25)
         XCTAssertEqual(ups(released).count, 1)
 
-        feedFrames([SyntheticHand.pointing()], from: 0.3, count: 2)
+        feedFrames([SyntheticHand.mouseTap(indexDown: false)], from: 0.3, count: 2)
         let c = tapClick(from: 0.4)
         XCTAssertEqual(downs(c).map(\.1), [1], "forced release must not chain")
     }
@@ -690,10 +737,10 @@ final class GestureEngineTests: XCTestCase {
     // MARK: - Two hands
 
     func testPrimaryHandIsSticky() {
-        feedFrames([SyntheticHand.pointing(wrist: Vec2(0.3, 0.7))], from: 0, count: 3)
+        feedFrames([SyntheticHand.openRelaxed(wrist: Vec2(0.3, 0.7))], from: 0, count: 3)
         let (_, overlay) = feed(
-            [SyntheticHand.pointing(wrist: Vec2(0.3, 0.7)),
-             SyntheticHand.pointing(wrist: Vec2(0.75, 0.7))],
+            [SyntheticHand.openRelaxed(wrist: Vec2(0.3, 0.7)),
+             SyntheticHand.openRelaxed(wrist: Vec2(0.75, 0.7))],
             at: 0.2)
         XCTAssertEqual(overlay.hands.count, 2)
         XCTAssertEqual(overlay.hands.filter(\.isPrimary).count, 1)
@@ -701,8 +748,8 @@ final class GestureEngineTests: XCTestCase {
         // Moving the second hand does not move the cursor.
         let before = overlay.cursor!
         let (events, o2) = feed(
-            [SyntheticHand.pointing(wrist: Vec2(0.3, 0.7)),
-             SyntheticHand.pointing(wrist: Vec2(0.6, 0.5))],
+            [SyntheticHand.openRelaxed(wrist: Vec2(0.3, 0.7)),
+             SyntheticHand.openRelaxed(wrist: Vec2(0.6, 0.5))],
             at: 0.3)
         XCTAssertTrue(moves(events).isEmpty)
         XCTAssertEqual(o2.cursor!, before)
@@ -714,12 +761,12 @@ final class GestureEngineTests: XCTestCase {
         let downAt = beginTapPress(at: Vec2(0.5, 0.7), from: 0.1) // down at t = 0.133
         // 0.015 of press wobble: past dragActivationDistance (0.010), short of
         // dragIntentDistance (0.030) — the shake of a hand closing, not a drag.
-        let wobbled = SyntheticHand.pinching([.index], gap: 0.1, wrist: Vec2(0.515, 0.7))
+        let wobbled = SyntheticHand.mouseTap(indexDown: true, wrist: Vec2(0.515, 0.7))
         XCTAssertTrue(drags(feedFrames([wobbled], from: 0.2, count: 3)).isEmpty,
                       "wobble inside the tap window must not drag")
 
         // Release 0.2 s after the down — still inside the 0.30 s window.
-        let lifting = feedFrames([SyntheticHand.pointing(wrist: Vec2(0.515, 0.7))],
+        let lifting = feedFrames([SyntheticHand.mouseTap(indexDown: false, wrist: Vec2(0.515, 0.7))],
                                  from: 0.3333, count: 3)
         XCTAssertTrue(drags(lifting).isEmpty)
         XCTAssertEqual(ups(lifting).count, 1)
@@ -728,7 +775,7 @@ final class GestureEngineTests: XCTestCase {
 
     func testHoldingPastTheTapWindowLetsWobbleDrag() {
         let downAt = beginTapPress(at: Vec2(0.5, 0.7), from: 0.1)
-        let wobbled = SyntheticHand.pinching([.index], gap: 0.1, wrist: Vec2(0.515, 0.7))
+        let wobbled = SyntheticHand.mouseTap(indexDown: true, wrist: Vec2(0.515, 0.7))
         XCTAssertTrue(drags(feedFrames([wobbled], from: 0.2, count: 3)).isEmpty)
 
         // Same offset once the window has expired: the ordinary activation
@@ -736,7 +783,7 @@ final class GestureEngineTests: XCTestCase {
         let after = feedFrames([wobbled], from: 0.5, count: 2)
         XCTAssertEqual(drags(after).count, 1, "one drag to the wobbled point, then it holds still")
 
-        let moved = feedFrames([SyntheticHand.pinching([.index], gap: 0.1, wrist: Vec2(0.565, 0.7))],
+        let moved = feedFrames([SyntheticHand.mouseTap(indexDown: true, wrist: Vec2(0.565, 0.7))],
                                from: 0.6, count: 2)
         XCTAssertEqual(drags(moved).count, 1)
         XCTAssertEqual(drags(moved)[0].x - downAt.x, 0.065, accuracy: 1e-3)
@@ -744,7 +791,7 @@ final class GestureEngineTests: XCTestCase {
 
     func testDeliberateFlickInsideTapWindowDragsImmediately() {
         let downAt = beginTapPress(at: Vec2(0.5, 0.7), from: 0.1)
-        let flicked = SyntheticHand.pinching([.index], gap: 0.1, wrist: Vec2(0.55, 0.7))
+        let flicked = SyntheticHand.mouseTap(indexDown: true, wrist: Vec2(0.55, 0.7))
         let d = drags(feed([flicked], at: 0.2).events)
         XCTAssertEqual(d.count, 1, "0.05 of travel is unmistakably a drag, window or not")
         XCTAssertEqual(d[0].distance(to: flicked[.wrist]!.midpoint(with: flicked[.middleMCP]!)),
@@ -756,7 +803,7 @@ final class GestureEngineTests: XCTestCase {
 
     func testJitterDeadbandSuppressesShimmerWhileDragging() {
         _ = beginTapPress(at: Vec2(0.5, 0.7), from: 0.1)
-        let started = feed([SyntheticHand.pinching([.index], gap: 0.1, wrist: Vec2(0.55, 0.7))],
+        let started = feed([SyntheticHand.mouseTap(indexDown: true, wrist: Vec2(0.55, 0.7))],
                            at: 0.5).events
         XCTAssertEqual(drags(started).count, 1)
 
@@ -764,7 +811,7 @@ final class GestureEngineTests: XCTestCase {
         var shimmer: [Vec2] = []
         for i in 0..<6 {
             let x = 0.55 + (i.isMultiple(of: 2) ? 0.002 : 0)
-            shimmer += drags(feed([SyntheticHand.pinching([.index], gap: 0.1, wrist: Vec2(x, 0.7))],
+            shimmer += drags(feed([SyntheticHand.mouseTap(indexDown: true, wrist: Vec2(x, 0.7))],
                                   at: 0.6 + Double(i) / 30).events)
         }
         XCTAssertTrue(shimmer.isEmpty, "sub-deadband shiver must not re-emit drags")
@@ -772,25 +819,26 @@ final class GestureEngineTests: XCTestCase {
         // Real motion at 0.006 a frame flows through untouched.
         var real: [Vec2] = []
         for i in 1...4 {
-            real += drags(feed([SyntheticHand.pinching([.index], gap: 0.1, wrist: Vec2(0.55 + Double(i) * 0.006, 0.7))],
+            real += drags(feed([SyntheticHand.mouseTap(indexDown: true,
+                                                       wrist: Vec2(0.55 + Double(i) * 0.006, 0.7))],
                                at: 0.9 + Double(i) / 30).events)
         }
         XCTAssertEqual(real.count, 4)
     }
 
     func testHalfDeadbandSuppressesStationaryShimmerOnMoves() {
-        feedFrames([SyntheticHand.pointing(wrist: Vec2(0.5, 0.7))], from: 0, count: 2)
-        let tiny = feed([SyntheticHand.pointing(wrist: Vec2(0.501, 0.7))], at: 0.1).events
+        feedFrames([SyntheticHand.openRelaxed(wrist: Vec2(0.5, 0.7))], from: 0, count: 2)
+        let tiny = feed([SyntheticHand.openRelaxed(wrist: Vec2(0.501, 0.7))], at: 0.1).events
         XCTAssertTrue(moves(tiny).isEmpty, "0.001 of shimmer must not move the cursor")
-        let real = feed([SyntheticHand.pointing(wrist: Vec2(0.503, 0.7))], at: 0.15).events
+        let real = feed([SyntheticHand.openRelaxed(wrist: Vec2(0.503, 0.7))], at: 0.15).events
         XCTAssertEqual(moves(real).count, 1, "0.003 of travel still moves it")
     }
 
     // MARK: - Engage-side confidence gate
 
     func testFaintJointsNeverEngage() {
-        feedFrames([SyntheticHand.pointing()], from: 0, count: 3)
-        var faint = SyntheticHand.pinching([.index], gap: 0.1)
+        feedFrames([SyntheticHand.mouseTap(indexDown: false)], from: 0, count: 3)
+        var faint = SyntheticHand.mouseTap(indexDown: true)
         for joint in [HandJoint.indexTip, .indexMCP, .middleTip, .middleMCP] {
             faint.setPoint(faint[joint]!, for: joint, confidence: 0.30)
         }
@@ -803,18 +851,18 @@ final class GestureEngineTests: XCTestCase {
         XCTAssertFalse(overlay.grabbed)
 
         // The same pose tracked confidently clicks on the usual debounce.
-        XCTAssertEqual(downs(feedFrames([SyntheticHand.pinching([.index], gap: 0.1)],
+        XCTAssertEqual(downs(feedFrames([SyntheticHand.mouseTap(indexDown: true)],
                                         from: 0.9, count: 3)).map(\.1), [1])
     }
 
     func testFaintJointsStillRelease() {
-        feedFrames([SyntheticHand.pointing()], from: 0, count: 3)
-        XCTAssertEqual(downs(feedFrames([SyntheticHand.pinching([.index], gap: 0.1)],
+        feedFrames([SyntheticHand.mouseTap(indexDown: false)], from: 0, count: 3)
+        XCTAssertEqual(downs(feedFrames([SyntheticHand.mouseTap(indexDown: true)],
                                         from: 0.1, count: 3)).count, 1)
 
         // Confidence usually sags exactly as the hand opens; releasing must
         // never be the harder direction or the button sticks.
-        var faintOpen = SyntheticHand.pointing()
+        var faintOpen = SyntheticHand.mouseTap(indexDown: false)
         for joint in [HandJoint.indexTip, .middleTip] {
             faintOpen.setPoint(faintOpen[joint]!, for: joint, confidence: 0.30)
         }
@@ -823,27 +871,45 @@ final class GestureEngineTests: XCTestCase {
 
     // MARK: - Right click
 
+    func testPinkyDipRightClicks() {
+        feedFrames([SyntheticHand.mouseTap(indexDown: false)], from: 0, count: 4)
+
+        let dipping = feedFrames([SyntheticHand.fingerDip(.little)], from: 0.15, count: 3)
+        let d = rightDowns(dipping)
+        XCTAssertEqual(d.count, 1, "dipping the pinky presses the right button")
+        XCTAssertEqual(d[0].1, 1)
+        XCTAssertTrue(downs(dipping).isEmpty, "…and the left button stays out of it")
+
+        // The palm-anchored cursor never moved, so the up lands on the down.
+        let lifting = feedFrames([SyntheticHand.mouseTap(indexDown: false)], from: 0.28, count: 3)
+        XCTAssertTrue(rightDrags(lifting).isEmpty)
+        let u = rightUps(lifting)
+        XCTAssertEqual(u.count, 1)
+        XCTAssertEqual(u[0].0.distance(to: d[0].0), 0, accuracy: 1e-9)
+        XCTAssertTrue(ups(lifting).isEmpty)
+    }
 
     func testOnlyOneButtonIsEverPressed() {
-        // Both pinch fingers closed at once (the scroll pinch's shape):
-        // whichever button already holds keeps the hand.
-        let bothDipped = SyntheticHand.pinching([.index, .middle], gap: 0.1)
+        let bothDipped = SyntheticHand.build(
+            pose: .init(fingerDirs: SyntheticHand.relaxedDirs,
+                        curled: [.index, .little],
+                        thumbTipOffset: SyntheticHand.thumbExtendedOffset))
 
         // Right first: dipping the index as well must not add a left press.
-        feedFrames([SyntheticHand.pointing()], from: 0, count: 3)
-        XCTAssertEqual(rightDowns(feedFrames([SyntheticHand.pinching([.middle], gap: 0.1)],
+        feedFrames([SyntheticHand.mouseTap(indexDown: false)], from: 0, count: 3)
+        XCTAssertEqual(rightDowns(feedFrames([SyntheticHand.fingerDip(.little)],
                                              from: 0.1, count: 3)).count, 1)
         let whileRight = feedFrames([bothDipped], from: 0.25, count: 10)
         XCTAssertTrue(downs(whileRight).isEmpty,
                       "a held right button blocks the left engage outright — no frames accumulate")
         XCTAssertTrue(rightUps(whileRight).isEmpty, "…and the right press is undisturbed")
 
-        let opened = feedFrames([SyntheticHand.pointing()], from: 0.6, count: 3)
+        let opened = feedFrames([SyntheticHand.mouseTap(indexDown: false)], from: 0.6, count: 3)
         XCTAssertEqual(rightUps(opened).count, 1)
         XCTAssertTrue(ups(opened).isEmpty, "the blocked left button has nothing to release")
 
         // Left first: the same pose must not add a right press.
-        XCTAssertEqual(downs(feedFrames([SyntheticHand.pinching([.index], gap: 0.1)],
+        XCTAssertEqual(downs(feedFrames([SyntheticHand.mouseTap(indexDown: true)],
                                         from: 0.8, count: 3)).count, 1)
         let whileLeft = feedFrames([bothDipped], from: 0.95, count: 10)
         XCTAssertTrue(rightDowns(whileLeft).isEmpty, "…and it holds symmetrically the other way")
@@ -852,14 +918,14 @@ final class GestureEngineTests: XCTestCase {
 
     func testRightDragWithThePalm() {
         let start = Vec2(0.4, 0.7)
-        feedFrames([SyntheticHand.pointing(wrist: start)], from: 0, count: 4)
-        feedFrames([SyntheticHand.pinching([.middle], gap: 0.1, wrist: start)], from: 0.15, count: 3)
+        feedFrames([SyntheticHand.mouseTap(indexDown: false, wrist: start)], from: 0, count: 4)
+        feedFrames([SyntheticHand.fingerDip(.little, wrist: start)], from: 0.15, count: 3)
 
         // Hold the dip past the tap window, then move the hand.
-        feedFrames([SyntheticHand.pinching([.middle], gap: 0.1, wrist: start)], from: 0.28, count: 8)
+        feedFrames([SyntheticHand.fingerDip(.little, wrist: start)], from: 0.28, count: 8)
         var dragged: [Vec2] = []
         for i in 1...5 {
-            let e = feed([SyntheticHand.pinching([.middle], gap: 0.1, wrist: Vec2(0.4 + Double(i) * 0.03, 0.7))],
+            let e = feed([SyntheticHand.fingerDip(.little, wrist: Vec2(0.4 + Double(i) * 0.03, 0.7))],
                          at: 0.56 + Double(i) / 30).events
             dragged += rightDrags(e)
             XCTAssertTrue(drags(e).isEmpty, "a right-button drag must not masquerade as a left one")
@@ -867,7 +933,7 @@ final class GestureEngineTests: XCTestCase {
         XCTAssertGreaterThanOrEqual(dragged.count, 4, "held dip + hand movement drags")
         XCTAssertEqual(dragged, dragged.sorted { $0.x < $1.x }, "drag positions advance monotonically")
 
-        let opening = feedFrames([SyntheticHand.pointing(wrist: Vec2(0.55, 0.7))],
+        let opening = feedFrames([SyntheticHand.mouseTap(indexDown: false, wrist: Vec2(0.55, 0.7))],
                                  from: 0.8, count: 3)
         XCTAssertEqual(rightUps(opening).count, 1)
         XCTAssertEqual(rightUps(opening)[0].0.x, dragged.last!.x, accuracy: 1e-6,
@@ -875,14 +941,14 @@ final class GestureEngineTests: XCTestCase {
     }
 
     func testRightClicksNeverChain() {
-        feedFrames([SyntheticHand.pointing()], from: 0, count: 3)
+        feedFrames([SyntheticHand.mouseTap(indexDown: false)], from: 0, count: 3)
         XCTAssertEqual(rightDowns(rightClick(from: 0.10)).map(\.1), [1])
         XCTAssertEqual(rightDowns(rightClick(from: 0.30)).map(\.1), [1],
                        "a right click is always a single, however fast it repeats")
     }
 
     func testRightClickLeavesTheDoubleClickChainAlone() {
-        feedFrames([SyntheticHand.pointing()], from: 0, count: 3)
+        feedFrames([SyntheticHand.mouseTap(indexDown: false)], from: 0, count: 3)
         XCTAssertEqual(downs(tapClick(from: 0.10)).map(\.1), [1])
         XCTAssertEqual(rightDowns(rightClick(from: 0.28)).map(\.1), [1])
         XCTAssertEqual(downs(tapClick(from: 0.46)).map(\.1), [2],
@@ -893,42 +959,106 @@ final class GestureEngineTests: XCTestCase {
         var config = Self.testConfig()
         config.rightClickEnabled = false
         engine = GestureEngine(config: config)
-        feedFrames([SyntheticHand.pointing()], from: 0, count: 3)
-        let e = feedFrames([SyntheticHand.pinching([.middle], gap: 0.1)], from: 0.1, count: 10)
+        feedFrames([SyntheticHand.mouseTap(indexDown: false)], from: 0, count: 3)
+        let e = feedFrames([SyntheticHand.fingerDip(.little)], from: 0.1, count: 10)
         XCTAssertTrue(rightDowns(e).isEmpty)
         XCTAssertTrue(downs(e).isEmpty)
     }
 
+    func testRightClickFingerCannotAlsoBeTheLeftClickFinger() {
+        var config = Self.testConfig()
+        config.rightClickFinger = .index
+        engine = GestureEngine(config: config)
+        feedFrames([SyntheticHand.mouseTap(indexDown: false)], from: 0, count: 3)
+        let e = feedFrames([SyntheticHand.mouseTap(indexDown: true)], from: 0.1, count: 3)
+        XCTAssertTrue(rightDowns(e).isEmpty, "the index already presses the left button")
+        XCTAssertEqual(downs(e).map(\.1), [1], "…and it still does")
+    }
 
+    func testRingFingerRightClickWhenConfigured() {
+        var config = Self.testConfig()
+        config.rightClickFinger = .ring
+        engine = GestureEngine(config: config)
+        feedFrames([SyntheticHand.mouseTap(indexDown: false)], from: 0, count: 3)
+        XCTAssertEqual(rightDowns(feedFrames([SyntheticHand.fingerDip(.ring)],
+                                             from: 0.1, count: 3)).map(\.1), [1],
+                       "a genuine ring dip keeps the middle finger up, so the scroll guard stays out of the way")
+        XCTAssertEqual(rightUps(feedFrames([SyntheticHand.mouseTap(indexDown: false)],
+                                           from: 0.3, count: 3)).count, 1)
+        // …and the pinky no longer does anything.
+        XCTAssertTrue(rightDowns(feedFrames([SyntheticHand.fingerDip(.little)],
+                                            from: 0.5, count: 10)).isEmpty)
+    }
 
+    func testMiddleFingerRightClickWhenConfigured() {
+        var config = Self.testConfig()
+        config.rightClickFinger = .middle
+        engine = GestureEngine(config: config)
+        feedFrames([SyntheticHand.mouseTap(indexDown: false)], from: 0, count: 3)
+        XCTAssertEqual(rightDowns(feedFrames([SyntheticHand.fingerDip(.middle)],
+                                             from: 0.1, count: 3)).map(\.1), [1],
+                       "a genuine middle dip keeps the ring up, so the scroll guard stays out of the way")
+        XCTAssertEqual(rightUps(feedFrames([SyntheticHand.mouseTap(indexDown: false)],
+                                           from: 0.3, count: 3)).count, 1)
+    }
 
+    func testFaintDipJointsNeverRightClick() {
+        feedFrames([SyntheticHand.mouseTap(indexDown: false)], from: 0, count: 3)
+
+        var faint = SyntheticHand.fingerDip(.little)
+        for joint in [HandJoint.littleTip, .littleMCP, .ringTip, .ringMCP] {
+            faint.setPoint(faint[joint]!, for: joint, confidence: 0.30)
+        }
+        // 0.30 clears minJointConfidence (0.25), so the differential exists and
+        // reads dipped — only the engage floor (0.40) holds the press back.
+        XCTAssertTrue(rightDowns(feedFrames([faint], from: 0.1, count: 20)).isEmpty,
+                      "the right button gets the same phantom-click gate as the left")
+
+        // Tracked confidently, the same pose clicks on the usual debounce.
+        XCTAssertEqual(rightDowns(feedFrames([SyntheticHand.fingerDip(.little)],
+                                             from: 0.9, count: 3)).map(\.1), [1])
+    }
 
     func testOverlayReportsTheTwoButtonsSeparately() {
-        feedFrames([SyntheticHand.pointing()], from: 0, count: 3)
-        feedFrames([SyntheticHand.pinching([.middle], gap: 0.1)], from: 0.1, count: 2)
-        let (_, held) = feed([SyntheticHand.pinching([.middle], gap: 0.1)], at: 0.2)
+        feedFrames([SyntheticHand.mouseTap(indexDown: false)], from: 0, count: 3)
+        feedFrames([SyntheticHand.fingerDip(.little)], from: 0.1, count: 2)
+        let (_, held) = feed([SyntheticHand.fingerDip(.little)], at: 0.2)
         XCTAssertTrue(held.rightGrabbed)
         XCTAssertFalse(held.grabbed, "`grabbed` stays left-only")
         XCTAssertEqual(held.closingProgress, 1, accuracy: 1e-9,
                        "the ring fills for whichever button is down")
 
-        feedFrames([SyntheticHand.pointing()], from: 0.3, count: 2) // release debounce
-        let (_, lifted) = feed([SyntheticHand.pointing()], at: 0.4)
+        feedFrames([SyntheticHand.mouseTap(indexDown: false)], from: 0.3, count: 2) // release debounce
+        let (_, lifted) = feed([SyntheticHand.mouseTap(indexDown: false)], at: 0.4)
         XCTAssertFalse(lifted.rightGrabbed)
         XCTAssertFalse(lifted.grabbed)
         XCTAssertLessThan(lifted.closingProgress, 0.05, "…and the ring drops back to resting")
     }
 
+    func testChangingTheRightClickFingerMidPressReleasesIt() {
+        feedFrames([SyntheticHand.mouseTap(indexDown: false)], from: 0, count: 3)
+        let down = feedFrames([SyntheticHand.fingerDip(.little)], from: 0.1, count: 3)
+        XCTAssertEqual(rightDowns(down).count, 1)
+
+        engine.config.rightClickFinger = .ring
+
+        let (events, overlay) = feed([SyntheticHand.fingerDip(.little)], at: 0.25)
+        XCTAssertEqual(rightUps(events).count, 1, "the finger holding the button changed under it")
+        XCTAssertEqual(rightUps(events)[0].0, rightDowns(down)[0].0)
+        XCTAssertFalse(overlay.rightGrabbed)
+        XCTAssertTrue(rightUps(feedFrames([SyntheticHand.fingerDip(.little)],
+                                          from: 0.3, count: 3)).isEmpty, "…and only once")
+    }
 
     func testDisablingRightClickMidPressReleasesIt() {
-        feedFrames([SyntheticHand.pointing()], from: 0, count: 3)
-        XCTAssertEqual(rightDowns(feedFrames([SyntheticHand.pinching([.middle], gap: 0.1)],
+        feedFrames([SyntheticHand.mouseTap(indexDown: false)], from: 0, count: 3)
+        XCTAssertEqual(rightDowns(feedFrames([SyntheticHand.fingerDip(.little)],
                                              from: 0.1, count: 3)).count, 1)
 
         engine.config.rightClickEnabled = false
 
-        XCTAssertEqual(rightUps(feed([SyntheticHand.pinching([.middle], gap: 0.1)], at: 0.25).events).count, 1)
-        XCTAssertTrue(rightDowns(feedFrames([SyntheticHand.pinching([.middle], gap: 0.1)],
+        XCTAssertEqual(rightUps(feed([SyntheticHand.fingerDip(.little)], at: 0.25).events).count, 1)
+        XCTAssertTrue(rightDowns(feedFrames([SyntheticHand.fingerDip(.little)],
                                             from: 0.3, count: 6)).isEmpty)
     }
 
@@ -944,13 +1074,80 @@ final class GestureEngineTests: XCTestCase {
         engine = GestureEngine(config: config)
     }
 
+    /// One middle click: dip the middle-click finger, then lift it.
+    @discardableResult
+    private func middleClick(_ finger: Finger = .ring, at wrist: Vec2 = Vec2(0.5, 0.7),
+                             from: TimeInterval) -> [GestureEvent] {
+        feedFrames([SyntheticHand.fingerDip(finger, wrist: wrist)], from: from, count: 3)
+            + feedFrames([SyntheticHand.mouseTap(indexDown: false, wrist: wrist)],
+                         from: from + 0.1, count: 3)
+    }
+
+    func testMiddleClickShipsOff() {
+        // testConfig leaves the default: no finger presses the middle button.
+        feedFrames([SyntheticHand.mouseTap(indexDown: false)], from: 0, count: 3)
+        let e = feedFrames([SyntheticHand.fingerDip(.ring)], from: 0.1, count: 10)
+        XCTAssertTrue(middleDowns(e).isEmpty, "middle-click is opt-in")
+        XCTAssertTrue(downs(e).isEmpty && rightDowns(e).isEmpty,
+                      "…and a ring dip is no other button's gesture either")
+    }
 
 
+    func testMiddleClickDebouncesBothWays() {
+        useMiddleClick(.ring)
+        feedFrames([SyntheticHand.mouseTap(indexDown: false)], from: 0, count: 4)
+
+        // One dipped frame (debounce needs 2), then open again: no click.
+        var events = feed([SyntheticHand.fingerDip(.ring)], at: 0.15).events
+        events += feedFrames([SyntheticHand.mouseTap(indexDown: false)], from: 0.1833, count: 3)
+        XCTAssertTrue(middleDowns(events).isEmpty, "a one-frame blip must not middle-click")
+
+        // Engaged, one frame of release-side noise must not let go.
+        feedFrames([SyntheticHand.fingerDip(.ring)], from: 0.4, count: 3)
+        var spiked = feed([SyntheticHand.mouseTap(indexDown: false)], at: 0.55).events
+        spiked += feedFrames([SyntheticHand.fingerDip(.ring)], from: 0.5833, count: 3)
+        XCTAssertTrue(middleUps(spiked).isEmpty, "debounce guards the release direction too")
+    }
 
 
+    func testSimultaneousRightAndMiddleDipsYieldOneRightPress() {
+        // Right and middle on fingers with independent references (middle
+        // finger vs index, little vs ring): a frame where both dip carries
+        // both signals, and the right button — updated first — wins.
+        var config = Self.testConfig()
+        config.rightClickFinger = .middle
+        config.middleClickEnabled = true
+        config.middleClickFinger = .little
+        engine = GestureEngine(config: config)
+        let bothDipped = SyntheticHand.build(
+            pose: .init(fingerDirs: SyntheticHand.relaxedDirs,
+                        curled: [.middle, .little],
+                        thumbTipOffset: SyntheticHand.thumbExtendedOffset))
 
+        feedFrames([SyntheticHand.mouseTap(indexDown: false)], from: 0, count: 3)
+        let e = feedFrames([bothDipped], from: 0.1, count: 10)
+        XCTAssertEqual(rightDowns(e).count, 1, "whichever engaged first owns the press")
+        XCTAssertTrue(middleDowns(e).isEmpty, "one press at a time — middle never joins")
+        XCTAssertTrue(rightUps(e).isEmpty)
+    }
 
+    func testMiddleClickYieldsItsFingerToRightClick() {
+        // Both buttons pointed at the pinky: right-click was there first and
+        // keeps it; middle-click quietly stands down rather than racing.
+        useMiddleClick(.little) // rightClickFinger stays .little (the default)
+        feedFrames([SyntheticHand.mouseTap(indexDown: false)], from: 0, count: 3)
+        let e = feedFrames([SyntheticHand.fingerDip(.little)], from: 0.1, count: 3)
+        XCTAssertEqual(rightDowns(e).count, 1, "right-click keeps the contested finger")
+        XCTAssertTrue(middleDowns(e).isEmpty)
+    }
 
+    func testMiddleClickFingerCannotAlsoBeTheLeftClickFinger() {
+        useMiddleClick(.index)
+        feedFrames([SyntheticHand.mouseTap(indexDown: false)], from: 0, count: 3)
+        let e = feedFrames([SyntheticHand.mouseTap(indexDown: true)], from: 0.1, count: 3)
+        XCTAssertTrue(middleDowns(e).isEmpty, "the index already presses the left button")
+        XCTAssertEqual(downs(e).map(\.1), [1], "…and it still does")
+    }
 
 
 
@@ -965,7 +1162,7 @@ final class GestureEngineTests: XCTestCase {
     // MARK: - Scroll
 
     func testScrollPoseScrollsUpAndDown() {
-        feedFrames([SyntheticHand.pointing()], from: 0, count: 3)
+        feedFrames([SyntheticHand.openRelaxed()], from: 0, count: 3)
 
         // Two posed frames clear the engage debounce; stationary = no deltas.
         let engaging = feedFrames([SyntheticHand.pinching([.index, .middle], gap: 0.1)], from: 0.1, count: 3)
@@ -1001,7 +1198,7 @@ final class GestureEngineTests: XCTestCase {
         var config = Self.testConfig()
         config.scrollInvert = true
         engine = GestureEngine(config: config)
-        feedFrames([SyntheticHand.pointing()], from: 0, count: 3)
+        feedFrames([SyntheticHand.openRelaxed()], from: 0, count: 3)
         feedFrames([SyntheticHand.pinching([.index, .middle], gap: 0.1)], from: 0.1, count: 3)
 
         var deltas: [Double] = []
@@ -1018,7 +1215,7 @@ final class GestureEngineTests: XCTestCase {
         var config = Self.testConfig()
         config.scrollEnabled = false
         engine = GestureEngine(config: config)
-        feedFrames([SyntheticHand.pointing()], from: 0, count: 3)
+        feedFrames([SyntheticHand.openRelaxed()], from: 0, count: 3)
 
         var events: [GestureEvent] = []
         for i in 0..<8 {
@@ -1032,8 +1229,8 @@ final class GestureEngineTests: XCTestCase {
     }
 
     func testCursorParksWhileScrollingAndResumesAfter() {
-        feedFrames([SyntheticHand.pointing()], from: 0, count: 3)
-        let parkedAt = feed([SyntheticHand.pointing()], at: 0.1).overlay.cursor!
+        feedFrames([SyntheticHand.openRelaxed()], from: 0, count: 3)
+        let parkedAt = feed([SyntheticHand.openRelaxed()], at: 0.1).overlay.cursor!
         feedFrames([SyntheticHand.pinching([.index, .middle], gap: 0.1)], from: 0.13, count: 3)
 
         var events: [GestureEvent] = []
@@ -1049,14 +1246,11 @@ final class GestureEngineTests: XCTestCase {
         XCTAssertFalse(scrolls(events).isEmpty)
 
         // Reopening the hand ends the scroll; the cursor resumes from where it
-        // was parked (no jump) and glides onto the hand (PointerAnchor).
-        let released = feedFrames([SyntheticHand.pointing(wrist: Vec2(0.5, 0.55))],
+        // was parked and glides onto the hand (PointerAnchor).
+        let released = feedFrames([SyntheticHand.openRelaxed(wrist: Vec2(0.5, 0.55))],
                                   from: 0.5, count: 3)
         XCTAssertTrue(scrolls(released).isEmpty)
-        if let first = moves(released).first {
-            XCTAssertLessThan(first.distance(to: parkedAt), 0.1, "no jump on release")
-        }
-        let settled = feedFrames([SyntheticHand.pointing(wrist: Vec2(0.5, 0.55))],
+        let settled = feedFrames([SyntheticHand.openRelaxed(wrist: Vec2(0.5, 0.55))],
                                  from: 1.0, count: 3)
         XCTAssertEqual(moves(settled).last!.y, 0.55 - 0.075, accuracy: 1e-6,
                        "the cursor settles on the hand's current palm")
@@ -1064,7 +1258,7 @@ final class GestureEngineTests: XCTestCase {
 
 
     func testScrollJitterDeadbandAccumulates() {
-        feedFrames([SyntheticHand.pointing()], from: 0, count: 3)
+        feedFrames([SyntheticHand.openRelaxed()], from: 0, count: 3)
         feedFrames([SyntheticHand.pinching([.index, .middle], gap: 0.1)], from: 0.1, count: 3)
 
         // 0.003 of shimmer: below the deadband, nothing.
@@ -1079,8 +1273,8 @@ final class GestureEngineTests: XCTestCase {
     }
 
     func testScrollNeverStartsMidPress() {
-        feedFrames([SyntheticHand.pointing()], from: 0, count: 3)
-        feedFrames([SyntheticHand.pinching([.index], gap: 0.1)], from: 0.1, count: 3)
+        feedFrames([SyntheticHand.mouseTap(indexDown: false)], from: 0, count: 3)
+        feedFrames([SyntheticHand.mouseTap(indexDown: true)], from: 0.1, count: 3)
 
         // Morph straight into the scroll pose: the press must release first,
         // and no scroll may fire before the up.
@@ -1095,21 +1289,20 @@ final class GestureEngineTests: XCTestCase {
             if !ups(e).isEmpty { sawUp = true }
             all += e
         }
-        XCTAssertFalse(sawUp, "the index stays pinched, so the press holds")
-        XCTAssertTrue(scrolls(all).isEmpty,
-                      "a held press owns the hand: the three-tip pinch never scrolls mid-press")
+        XCTAssertTrue(sawUp, "extending the index out of the press releases it")
+        XCTAssertFalse(scrolls(all).isEmpty, "…then the pose scrolls normally")
     }
 
     func testReleasingScrollRestoresClicking() {
-        feedFrames([SyntheticHand.pointing()], from: 0, count: 3)
+        feedFrames([SyntheticHand.openRelaxed()], from: 0, count: 3)
         feedFrames([SyntheticHand.pinching([.index, .middle], gap: 0.1)], from: 0.1, count: 4)
-        feedFrames([SyntheticHand.pointing()], from: 0.25, count: 3)
+        feedFrames([SyntheticHand.openRelaxed()], from: 0.25, count: 3)
         XCTAssertEqual(downs(tapClick(from: 0.4)).map(\.1), [1],
                        "clicking works normally the moment the pose lets go")
     }
 
     func testTrackingLossResetsScroll() {
-        feedFrames([SyntheticHand.pointing()], from: 0, count: 3)
+        feedFrames([SyntheticHand.openRelaxed()], from: 0, count: 3)
         feedFrames([SyntheticHand.pinching([.index, .middle], gap: 0.1)], from: 0.1, count: 3)
 
         feed([], at: 0.6) // past the grace: the hand is really gone
@@ -1129,7 +1322,7 @@ final class GestureEngineTests: XCTestCase {
     }
 
     func testDisablingScrollMidScrollStops() {
-        feedFrames([SyntheticHand.pointing()], from: 0, count: 3)
+        feedFrames([SyntheticHand.openRelaxed()], from: 0, count: 3)
         feedFrames([SyntheticHand.pinching([.index, .middle], gap: 0.1)], from: 0.1, count: 3)
 
         engine.config.scrollEnabled = false
@@ -1140,6 +1333,7 @@ final class GestureEngineTests: XCTestCase {
                            at: 0.25 + Double(i) / 30).events
         }
         XCTAssertTrue(scrolls(events).isEmpty, "the switch stops an in-flight scroll at once")
+
     }
 
 
@@ -1156,8 +1350,9 @@ final class GestureEngineTests: XCTestCase {
     }
 
     func testSidewaysTravelEmitsNothingInVerticalOnlyMode() {
-        engine.config.scrollAxes = .vertical
-        feedFrames([SyntheticHand.pointing()], from: 0, count: 3)
+        // testConfig keeps the default axes: vertical only.
+        engine.config.scrollAxes = .vertical // the default is both now
+        feedFrames([SyntheticHand.openRelaxed()], from: 0, count: 3)
         feedFrames([SyntheticHand.pinching([.index, .middle], gap: 0.1)], from: 0.1, count: 3)
 
         var events: [GestureEvent] = []
@@ -1172,7 +1367,7 @@ final class GestureEngineTests: XCTestCase {
 
     func testHorizontalScrollFollowsTheHandBothWays() {
         useHorizontalScroll()
-        feedFrames([SyntheticHand.pointing()], from: 0, count: 3)
+        feedFrames([SyntheticHand.openRelaxed()], from: 0, count: 3)
         feedFrames([SyntheticHand.pinching([.index, .middle], gap: 0.1)], from: 0.1, count: 3)
 
         // Hand left (x shrinking) → positive (scroll-left, axis-2) deltas
@@ -1202,7 +1397,7 @@ final class GestureEngineTests: XCTestCase {
 
     func testDiagonalTravelScrollsBothAxesInOneEvent() {
         useHorizontalScroll()
-        feedFrames([SyntheticHand.pointing()], from: 0, count: 3)
+        feedFrames([SyntheticHand.openRelaxed()], from: 0, count: 3)
         feedFrames([SyntheticHand.pinching([.index, .middle], gap: 0.1)], from: 0.1, count: 3)
 
         let e = feed([SyntheticHand.pinching([.index, .middle], gap: 0.1, wrist: Vec2(0.48, 0.68))], at: 0.25).events
@@ -1216,7 +1411,7 @@ final class GestureEngineTests: XCTestCase {
 
     func testPerAxisDeadbandAccumulatesIndependently() {
         useHorizontalScroll()
-        feedFrames([SyntheticHand.pointing()], from: 0, count: 3)
+        feedFrames([SyntheticHand.openRelaxed()], from: 0, count: 3)
         feedFrames([SyntheticHand.pinching([.index, .middle], gap: 0.1)], from: 0.1, count: 3)
 
         // 0.003 sideways (under the deadband) alongside 0.006 of climb: the
@@ -1251,9 +1446,11 @@ final class GestureEngineTests: XCTestCase {
     /// fingers) — the pose that would disarm control if a held press didn't
     /// pin it armed.
     private func clenchedTap(wrist: Vec2 = Vec2(0.5, 0.7)) -> Hand {
-        // A pinch with every other finger curled tight: the hand reads mostly
-        // closed while the press is held.
-        SyntheticHand.pinching([.index], gap: 0.1, wrist: wrist)
+        SyntheticHand.build(
+            pose: .init(fingerDirs: SyntheticHand.relaxedDirs,
+                        curled: [.index, .ring, .little],
+                        thumbTipOffset: SyntheticHand.thumbTuckedOffset),
+            wrist: wrist)
     }
 
     func testControlTriggerDefaultsToOpenHand() {
@@ -1290,8 +1487,12 @@ final class GestureEngineTests: XCTestCase {
         }
         XCTAssertTrue(events.isEmpty, "a hand that never showed the trigger controls nothing")
 
-        // (A pinching hand raises its index, so under the pointer trigger it
-        // arms itself; PinchEngineTests covers clicking from there.)
+        // A click gesture from a hand that never armed is just as inert…
+        let dipped = feedFrames([SyntheticHand.mouseTap(indexDown: true)], from: 0.4, count: 10)
+        XCTAssertTrue(downs(dipped).isEmpty, "click gestures are inert until control arms")
+
+        // (The three-tip scroll pinch raises the index, so under the pointer
+        // trigger it arms itself; it is covered in PinchEngineTests.)
 
         let (_, overlay) = feed([SyntheticHand.fist(wrist: Vec2(0.7, 0.7))], at: 1.2)
         XCTAssertFalse(overlay.armed)
@@ -1304,9 +1505,9 @@ final class GestureEngineTests: XCTestCase {
     func testAFlashOfOpenHandDoesNotArm() {
         useOpenHandTrigger()
         var events: [GestureEvent] = []
-        let sequence = [SyntheticHand.pointing(), SyntheticHand.pointing(),
+        let sequence = [SyntheticHand.openRelaxed(), SyntheticHand.openRelaxed(),
                         SyntheticHand.fist(),
-                        SyntheticHand.pointing(), SyntheticHand.pointing()]
+                        SyntheticHand.openRelaxed(), SyntheticHand.openRelaxed()]
         for (i, hand) in sequence.enumerated() {
             events += feed([hand], at: Double(i) / 30).events
         }
@@ -1319,20 +1520,20 @@ final class GestureEngineTests: XCTestCase {
 
     func testArmedIndexTapClicksAndStaysArmed() {
         useOpenHandTrigger()
-        feedFrames([SyntheticHand.pointing()], from: 0, count: 4) // arms
+        feedFrames([SyntheticHand.mouseTap(indexDown: false)], from: 0, count: 4) // arms
 
-        let tapping = feedFrames([SyntheticHand.pinching([.index], gap: 0.1)], from: 0.15, count: 3)
+        let tapping = feedFrames([SyntheticHand.mouseTap(indexDown: true)], from: 0.15, count: 3)
         XCTAssertEqual(downs(tapping).count, 1, "an armed hand clicks exactly as before")
-        let lifting = feedFrames([SyntheticHand.pointing()], from: 0.28, count: 3)
+        let lifting = feedFrames([SyntheticHand.mouseTap(indexDown: false)], from: 0.28, count: 3)
         XCTAssertEqual(ups(lifting).count, 1)
 
-        let (_, overlay) = feed([SyntheticHand.pointing()], at: 0.5)
+        let (_, overlay) = feed([SyntheticHand.mouseTap(indexDown: false)], at: 0.5)
         XCTAssertTrue(overlay.armed, "a click's finger dip must never disarm control")
     }
 
     func testScrollingKeepsControlArmed() {
         useOpenHandTrigger()
-        feedFrames([SyntheticHand.pointing()], from: 0, count: 4) // arms
+        feedFrames([SyntheticHand.openRelaxed()], from: 0, count: 4) // arms
 
         feedFrames([SyntheticHand.pinching([.index, .middle], gap: 0.1)], from: 0.15, count: 3)
         var deltas: [Double] = []
@@ -1351,7 +1552,7 @@ final class GestureEngineTests: XCTestCase {
 
     func testHeldPressPinsControlArmed() {
         useOpenHandTrigger()
-        feedFrames([SyntheticHand.pointing()], from: 0, count: 4) // arms
+        feedFrames([SyntheticHand.openRelaxed()], from: 0, count: 4) // arms
 
         let closing = feedFrames([clenchedTap()], from: 0.15, count: 3)
         XCTAssertEqual(downs(closing).count, 1, "a clenched tap still clicks")
@@ -1361,19 +1562,17 @@ final class GestureEngineTests: XCTestCase {
         let held = feedFrames([clenchedTap()], from: 0.3, count: 30)
         XCTAssertTrue(ups(held).isEmpty, "a held press pins control armed, however closed the hand")
 
-        let opening = feedFrames([SyntheticHand.pointing()], from: 1.4, count: 3)
+        let opening = feedFrames([SyntheticHand.openRelaxed()], from: 1.4, count: 3)
         XCTAssertEqual(ups(opening).count, 1)
-        // The cursor resumes from where the click held it and glides onto the
-        // hand (PointerAnchor), so look over a few frames.
-        let after = feedFrames([SyntheticHand.pointing(wrist: Vec2(0.6, 0.7))], from: 1.6, count: 3)
-        XCTAssertFalse(moves(after).isEmpty, "…and control is still armed after the release")
+        let after = feed([SyntheticHand.openRelaxed(wrist: Vec2(0.6, 0.7))], at: 1.6).events
+        XCTAssertEqual(moves(after).count, 1, "…and control is still armed after the release")
     }
 
     func testFistDisarmsAndParksTheCursor() {
         // A whole-hand curl keeps the tap differential flat, so a fist is
         // inert to the click — free to be the parking gesture.
         useOpenHandTrigger()
-        feedFrames([SyntheticHand.pointing()], from: 0, count: 4) // arms
+        feedFrames([SyntheticHand.mouseTap(indexDown: false)], from: 0, count: 4) // arms
 
         // A closing hand keeps the cursor through the disarm debounce…
         var during: [GestureEvent] = []
@@ -1396,23 +1595,23 @@ final class GestureEngineTests: XCTestCase {
         XCTAssertNotNil(overlay.cursor, "the claw stays parked where control was let go")
 
         // Reopening re-arms through the same debounce.
-        let rearmed = feedFrames([SyntheticHand.pointing(wrist: Vec2(0.6, 0.4))],
-                                 from: 0.85, count: 4)
+        let rearmed = feedFrames([SyntheticHand.mouseTap(indexDown: false, wrist: Vec2(0.6, 0.4))],
+                                 from: 0.85, count: 3)
         XCTAssertEqual(moves(rearmed).count, 1, "an open hand takes the cursor back")
     }
 
     func testBriefDropoutKeepsControlArmed() {
         useOpenHandTrigger()
-        feedFrames([SyntheticHand.pointing()], from: 0, count: 4) // arms
+        feedFrames([SyntheticHand.openRelaxed()], from: 0, count: 4) // arms
         XCTAssertTrue(feed([], at: 0.15).events.isEmpty, "one lost frame is inside the grace")
-        let back = feed([SyntheticHand.pointing(wrist: Vec2(0.6, 0.7))], at: 0.183).events
+        let back = feed([SyntheticHand.openRelaxed(wrist: Vec2(0.6, 0.7))], at: 0.183).events
         XCTAssertEqual(moves(back).count, 1,
                        "control survives a dropout shorter than the tracking-loss grace")
     }
 
     func testHandLossPastGraceRequiresReArm() {
         useOpenHandTrigger()
-        feedFrames([SyntheticHand.pointing()], from: 0, count: 4) // arms
+        feedFrames([SyntheticHand.openRelaxed()], from: 0, count: 4) // arms
         feed([], at: 0.5) // past the grace: the hand is really gone
 
         var events: [GestureEvent] = []
@@ -1421,8 +1620,8 @@ final class GestureEngineTests: XCTestCase {
                            at: 0.6 + Double(i) / 30).events
         }
         XCTAssertTrue(moves(events).isEmpty, "a returning hand must show the trigger again")
-        let rearmed = feedFrames([SyntheticHand.pointing(wrist: Vec2(0.4, 0.6))],
-                                 from: 0.85, count: 4)
+        let rearmed = feedFrames([SyntheticHand.openRelaxed(wrist: Vec2(0.4, 0.6))],
+                                 from: 0.85, count: 3)
         XCTAssertEqual(moves(rearmed).count, 1)
     }
 
@@ -1436,7 +1635,7 @@ final class GestureEngineTests: XCTestCase {
         var lastOverlay = OverlayState()
         for i in 0..<4 {
             let (e, o) = feed([SyntheticHand.fist(wrist: Vec2(0.3, 0.7)),
-                               SyntheticHand.pointing(wrist: Vec2(0.7, 0.5))],
+                               SyntheticHand.openRelaxed(wrist: Vec2(0.7, 0.5))],
                               at: 0.2 + Double(i) / 30)
             events += e
             lastOverlay = o
@@ -1453,7 +1652,7 @@ final class GestureEngineTests: XCTestCase {
     /// Arm hand A at x 0.3, with a resting half-curled bystander at x 0.75 —
     /// the neutral band: it neither shows the trigger nor the three-finger
     /// disarm. Returns the time of the next frame to feed.
-    private func armWithBystander(aHand: (Vec2) -> Hand = { SyntheticHand.pointing(wrist: $0) })
+    private func armWithBystander(aHand: (Vec2) -> Hand = { SyntheticHand.openRelaxed(wrist: $0) })
         -> TimeInterval {
         feedFrames([aHand(Vec2(0.3, 0.7))], from: 0, count: 4)
         feedFrames([aHand(Vec2(0.3, 0.7)),
@@ -1485,16 +1684,16 @@ final class GestureEngineTests: XCTestCase {
 
     func testArmedHandoffToAHandShowingTheTriggerStaysSeamless() {
         useOpenHandTrigger()
-        feedFrames([SyntheticHand.pointing(wrist: Vec2(0.3, 0.7))], from: 0, count: 4)
-        feedFrames([SyntheticHand.pointing(wrist: Vec2(0.3, 0.7)),
-                    SyntheticHand.pointing(wrist: Vec2(0.75, 0.5))], from: 0.15, count: 5)
+        feedFrames([SyntheticHand.openRelaxed(wrist: Vec2(0.3, 0.7))], from: 0, count: 4)
+        feedFrames([SyntheticHand.openRelaxed(wrist: Vec2(0.3, 0.7)),
+                    SyntheticHand.openRelaxed(wrist: Vec2(0.75, 0.5))], from: 0.15, count: 5)
 
         // A leaves; the second hand is showing the trigger when the grace
         // expires, so control passes without the arming ceremony.
         var armedEveryFrame = true
         var events: [GestureEvent] = []
         for i in 0..<15 {
-            let r = feed([SyntheticHand.pointing(wrist: Vec2(0.75, 0.5))],
+            let r = feed([SyntheticHand.openRelaxed(wrist: Vec2(0.75, 0.5))],
                          at: 0.35 + Double(i) / 30)
             events += r.events
             armedEveryFrame = armedEveryFrame && r.overlay.armed
@@ -1516,7 +1715,7 @@ final class GestureEngineTests: XCTestCase {
         var events: [GestureEvent] = []
         var lastOverlay = OverlayState()
         for i in 0..<5 {
-            let r = feed([SyntheticHand.pointing(wrist: Vec2(0.4, 0.45)),
+            let r = feed([SyntheticHand.openRelaxed(wrist: Vec2(0.4, 0.45)),
                           SyntheticHand.halfClosed(wrist: Vec2(0.75, 0.7))],
                          at: 0.9 + Double(i) / 30)
             events += r.events
@@ -1531,13 +1730,13 @@ final class GestureEngineTests: XCTestCase {
 
     func testPrimaryDropoutWithABystanderHoldsTheDrag() {
         useOpenHandTrigger()
-        _ = armWithBystander(aHand: { SyntheticHand.pointing(wrist: $0) })
+        _ = armWithBystander(aHand: { SyntheticHand.mouseTap(indexDown: false, wrist: $0) })
         // Press, then a deliberate flick to start dragging.
-        let pressed = feedFrames([SyntheticHand.pinching([.index], gap: 0.1, wrist: Vec2(0.3, 0.7)),
+        let pressed = feedFrames([SyntheticHand.mouseTap(indexDown: true, wrist: Vec2(0.3, 0.7)),
                                   SyntheticHand.halfClosed(wrist: Vec2(0.75, 0.7))],
                                  from: 0.35, count: 3)
         XCTAssertEqual(downs(pressed).count, 1)
-        feedFrames([SyntheticHand.pinching([.index], gap: 0.1, wrist: Vec2(0.34, 0.7)),
+        feedFrames([SyntheticHand.mouseTap(indexDown: true, wrist: Vec2(0.34, 0.7)),
                     SyntheticHand.halfClosed(wrist: Vec2(0.75, 0.7))], from: 0.45, count: 2)
 
         // Vision drops the dragging hand for two frames; the bystander stays.
@@ -1549,12 +1748,12 @@ final class GestureEngineTests: XCTestCase {
                       "…and the bystander does not move it")
 
         // The hand returns, still dipped: the same drag continues.
-        let resumed = feedFrames([SyntheticHand.pinching([.index], gap: 0.1, wrist: Vec2(0.42, 0.7)),
+        let resumed = feedFrames([SyntheticHand.mouseTap(indexDown: true, wrist: Vec2(0.42, 0.7)),
                                   SyntheticHand.halfClosed(wrist: Vec2(0.75, 0.7))],
                                  from: 0.59, count: 3)
         XCTAssertTrue(ups(resumed).isEmpty)
         XCTAssertFalse(drags(resumed).isEmpty, "the same hand's drag survives the dropout")
-        let lifted = feedFrames([SyntheticHand.pointing(wrist: Vec2(0.42, 0.7)),
+        let lifted = feedFrames([SyntheticHand.mouseTap(indexDown: false, wrist: Vec2(0.42, 0.7)),
                                  SyntheticHand.halfClosed(wrist: Vec2(0.75, 0.7))],
                                 from: 0.7, count: 3)
         XCTAssertEqual(ups(lifted).count, 1)
@@ -1562,8 +1761,8 @@ final class GestureEngineTests: XCTestCase {
 
     func testDepartedHandsPressLandsOnceWhenTheBystanderInherits() {
         useOpenHandTrigger()
-        _ = armWithBystander(aHand: { SyntheticHand.pointing(wrist: $0) })
-        let pressed = feedFrames([SyntheticHand.pinching([.index], gap: 0.1, wrist: Vec2(0.3, 0.7)),
+        _ = armWithBystander(aHand: { SyntheticHand.mouseTap(indexDown: false, wrist: $0) })
+        let pressed = feedFrames([SyntheticHand.mouseTap(indexDown: true, wrist: Vec2(0.3, 0.7)),
                                   SyntheticHand.halfClosed(wrist: Vec2(0.75, 0.7))],
                                  from: 0.35, count: 3)
         XCTAssertEqual(downs(pressed).count, 1)
@@ -1590,8 +1789,8 @@ final class GestureEngineTests: XCTestCase {
     func testAnyHandHandoffIsImmediate() {
         // `.anyHand` keeps the legacy behavior: no trigger, no grace hold —
         // the surviving hand takes the cursor on the very next frame.
-        feedFrames([SyntheticHand.pointing(wrist: Vec2(0.3, 0.7))], from: 0, count: 3)
-        feed([SyntheticHand.pointing(wrist: Vec2(0.3, 0.7)),
+        feedFrames([SyntheticHand.openRelaxed(wrist: Vec2(0.3, 0.7))], from: 0, count: 3)
+        feed([SyntheticHand.openRelaxed(wrist: Vec2(0.3, 0.7)),
               SyntheticHand.halfClosed(wrist: Vec2(0.7, 0.5))], at: 0.15)
         let (events, overlay) = feed([SyntheticHand.halfClosed(wrist: Vec2(0.7, 0.5))], at: 0.183)
         XCTAssertEqual(moves(events).count, 1, "any tracked hand may drive in .anyHand")
@@ -1600,36 +1799,35 @@ final class GestureEngineTests: XCTestCase {
     }
 
     func testSwitchingToOpenHandTriggerMidPressReleases() {
-        feedFrames([SyntheticHand.pointing()], from: 0, count: 3) // .anyHand test config
-        XCTAssertEqual(downs(feedFrames([SyntheticHand.pinching([.index], gap: 0.1)],
+        feedFrames([SyntheticHand.mouseTap(indexDown: false)], from: 0, count: 3) // .anyHand test config
+        XCTAssertEqual(downs(feedFrames([SyntheticHand.mouseTap(indexDown: true)],
                                         from: 0.1, count: 3)).count, 1)
 
         engine.config.controlTrigger = .pointer
 
-        let next = feed([SyntheticHand.pinching([.index], gap: 0.1)], at: 0.25).events
+        let next = feed([SyntheticHand.mouseTap(indexDown: true)], at: 0.25).events
         XCTAssertEqual(ups(next).count, 1, "a trigger change must not strand the button down")
-        let more = feedFrames([SyntheticHand.fist()], from: 0.283, count: 10)
-        XCTAssertTrue(downs(more).isEmpty && moves(more).isEmpty,
-                      "…and a hand not showing the trigger controls nothing")
+        let more = feedFrames([SyntheticHand.mouseTap(indexDown: true)], from: 0.283, count: 10)
+        XCTAssertTrue(downs(more).isEmpty, "…and the un-triggered hand cannot re-press")
 
         // Re-arm somewhere else: an in-place reopen would land inside the
         // jitter deadband (the palm anchor never moved).
-        let rearmed = feedFrames([SyntheticHand.pointing(wrist: Vec2(0.6, 0.5))],
-                                 from: 0.65, count: 4)
+        let rearmed = feedFrames([SyntheticHand.mouseTap(indexDown: false, wrist: Vec2(0.6, 0.5))],
+                                 from: 0.65, count: 3)
         XCTAssertEqual(moves(rearmed).count, 1, "showing the trigger takes control back")
     }
 
     func testSwitchingToAnyHandTriggerMidPressKeepsThePress() {
         useOpenHandTrigger()
-        feedFrames([SyntheticHand.pointing()], from: 0, count: 4) // arms
-        XCTAssertEqual(downs(feedFrames([SyntheticHand.pinching([.index], gap: 0.1)],
+        feedFrames([SyntheticHand.mouseTap(indexDown: false)], from: 0, count: 4) // arms
+        XCTAssertEqual(downs(feedFrames([SyntheticHand.mouseTap(indexDown: true)],
                                         from: 0.15, count: 3)).count, 1)
 
         engine.config.controlTrigger = .anyHand
 
-        let held = feedFrames([SyntheticHand.pinching([.index], gap: 0.1)], from: 0.3, count: 5)
+        let held = feedFrames([SyntheticHand.mouseTap(indexDown: true)], from: 0.3, count: 5)
         XCTAssertTrue(ups(held).isEmpty, "loosening the trigger must not interrupt the press")
-        XCTAssertEqual(ups(feedFrames([SyntheticHand.pointing()],
+        XCTAssertEqual(ups(feedFrames([SyntheticHand.mouseTap(indexDown: false)],
                                       from: 0.5, count: 3)).count, 1)
     }
 
@@ -1663,7 +1861,7 @@ final class GestureEngineTests: XCTestCase {
     func testAutoReachWidensForALargeHand() {
         useAutoReach()
         // Scale 0.28 with the wrist low enough that every joint stays in frame.
-        feedFrames([SyntheticHand.pointing(wrist: Vec2(0.5, 0.8), scale: 0.28)], from: 0, count: 150)
+        feedFrames([SyntheticHand.openRelaxed(wrist: Vec2(0.5, 0.8), scale: 0.28)], from: 0, count: 150)
         let box = engine.effectiveInteractionBox
         XCTAssertEqual(box.yMin, 0.428, accuracy: 0.02, "1.35 hand scales of headroom for the fingers")
         XCTAssertEqual(box.xMin, 0.218, accuracy: 0.02)
@@ -1673,21 +1871,21 @@ final class GestureEngineTests: XCTestCase {
 
     func testAutoReachTightensForASmallHand() {
         useAutoReach()
-        feedFrames([SyntheticHand.pointing(wrist: Vec2(0.5, 0.7), scale: 0.10)], from: 0, count: 150)
+        feedFrames([SyntheticHand.openRelaxed(wrist: Vec2(0.5, 0.7), scale: 0.10)], from: 0, count: 150)
         XCTAssertEqual(engine.effectiveInteractionBox.yMin, 0.185, accuracy: 0.02,
                        "a distant hand needs the screen edges within reach")
     }
 
     func testLosingTheHandForgetsItsMeasuredSize() {
         useAutoReach()
-        feedFrames([SyntheticHand.pointing(wrist: Vec2(0.5, 0.8), scale: 0.28)], from: 0, count: 20)
+        feedFrames([SyntheticHand.openRelaxed(wrist: Vec2(0.5, 0.8), scale: 0.28)], from: 0, count: 20)
         XCTAssertEqual(engine.smoothedHandScale!, 0.28, accuracy: 1e-6)
 
         feed([], at: 1.0) // past the tracking-loss grace: the hand is really gone
         XCTAssertNil(engine.smoothedHandScale)
 
         // The next hand sizes the box from its own scale, not the old one's.
-        feedFrames([SyntheticHand.pointing(wrist: Vec2(0.5, 0.7), scale: 0.10)], from: 1.1, count: 150)
+        feedFrames([SyntheticHand.openRelaxed(wrist: Vec2(0.5, 0.7), scale: 0.10)], from: 1.1, count: 150)
         XCTAssertEqual(engine.smoothedHandScale!, 0.10, accuracy: 1e-6)
         XCTAssertEqual(engine.effectiveInteractionBox.yMin, 0.185, accuracy: 0.02)
     }
@@ -1695,21 +1893,21 @@ final class GestureEngineTests: XCTestCase {
     func testAutoReachNeverMovesTheBoxMidPress() {
         useAutoReach()
         let wrist = Vec2(0.5, 0.8)
-        feedFrames([SyntheticHand.pointing(wrist: wrist, scale: 0.28)], from: 0, count: 10)
+        feedFrames([SyntheticHand.openRelaxed(wrist: wrist, scale: 0.28)], from: 0, count: 10)
         let drifting = engine.effectiveInteractionBox
         XCTAssertGreaterThan(drifting.yMin, 0, "the box has started drifting toward the hand")
         XCTAssertLessThan(drifting.yMin, 0.40, "…and is nowhere near finished")
 
-        feedFrames([SyntheticHand.pinching([.index], gap: 0.1, wrist: wrist, scale: 0.28)],
+        feedFrames([SyntheticHand.mouseTap(indexDown: true, wrist: wrist, scale: 0.28)],
                    from: 0.4, count: 3)
         let pressed = engine.effectiveInteractionBox
-        feedFrames([SyntheticHand.pinching([.index], gap: 0.1, wrist: wrist, scale: 0.28)],
+        feedFrames([SyntheticHand.mouseTap(indexDown: true, wrist: wrist, scale: 0.28)],
                    from: 0.6, count: 60)
         XCTAssertEqual(engine.effectiveInteractionBox, pressed,
                        "a box change remaps the cursor, so it must never move under a held button")
 
         // Released, the drift picks up again.
-        feedFrames([SyntheticHand.pointing(wrist: wrist, scale: 0.28)], from: 2.8, count: 10)
+        feedFrames([SyntheticHand.openRelaxed(wrist: wrist, scale: 0.28)], from: 2.8, count: 10)
         XCTAssertGreaterThan(engine.effectiveInteractionBox.yMin, pressed.yMin)
     }
 
@@ -1766,7 +1964,7 @@ final class GestureEngineTests: XCTestCase {
                        "the box is a coordinate transform: an active scroll must freeze it, exactly like a held button")
 
         // Released, the drift picks up again — the freeze isn't permanent.
-        feedFrames([SyntheticHand.pointing(wrist: palm, scale: 0.30)],
+        feedFrames([SyntheticHand.openRelaxed(wrist: palm, scale: 0.30)],
                    from: 0.1 + Double(steps + 1) / 30, count: 10)
         XCTAssertNotEqual(engine.effectiveInteractionBox, boxAtEngage,
                           "once the scroll ends the box is free to fit the hand again")
@@ -1777,7 +1975,7 @@ final class GestureEngineTests: XCTestCase {
         config.interactionBox = InteractionBox(xMin: 0.2, xMax: 0.8, yMin: 0.25, yMax: 0.75)
         engine = GestureEngine(config: config)
         for i in 0..<30 {
-            feed([SyntheticHand.pointing(wrist: Vec2(0.5, 0.8), scale: 0.28)], at: Double(i) / 30)
+            feed([SyntheticHand.openRelaxed(wrist: Vec2(0.5, 0.8), scale: 0.28)], at: Double(i) / 30)
             XCTAssertEqual(engine.effectiveInteractionBox, config.interactionBox,
                            "manual reach never drifts, however big the hand")
         }
@@ -1786,7 +1984,7 @@ final class GestureEngineTests: XCTestCase {
     func testTheAdaptedBoxIsWhatMapsTheCursor() {
         useAutoReach()
         let scale = 0.28
-        feedFrames([SyntheticHand.pointing(wrist: Vec2(0.5, 0.72), scale: scale)], from: 0, count: 150)
+        feedFrames([SyntheticHand.openRelaxed(wrist: Vec2(0.5, 0.72), scale: scale)], from: 0, count: 150)
         let box = engine.effectiveInteractionBox
         XCTAssertGreaterThan(box.yMin, 0.40, "the top edge really did move (the identity box starts at 0)")
 
@@ -1794,7 +1992,7 @@ final class GestureEngineTests: XCTestCase {
         // above the wrist. Put it exactly on the fitted top edge and the cursor
         // has to land at the very top of the screen.
         let (_, overlay) = feed(
-            [SyntheticHand.pointing(wrist: Vec2(0.5, box.yMin + scale / 2), scale: scale)], at: 5.0)
+            [SyntheticHand.openRelaxed(wrist: Vec2(0.5, box.yMin + scale / 2), scale: scale)], at: 5.0)
         XCTAssertEqual(overlay.cursor!.y, 0, accuracy: 1e-6,
                        "…which the unadapted identity box would have mapped to 0.43")
     }

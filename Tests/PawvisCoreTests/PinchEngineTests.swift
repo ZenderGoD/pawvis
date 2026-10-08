@@ -37,7 +37,7 @@ final class PinchEngineTests: XCTestCase {
         let c = GestureConfig.default
         XCTAssertEqual(c.controlTrigger, .pointer)
         XCTAssertEqual(c.pointerSource, .palmCenter)
-        XCTAssertEqual(c.rightClickFinger, .middle)
+        XCTAssertEqual(c.rightClickFinger, .little, "upstream's pinky dip")
         XCTAssertEqual(c.scrollAxes, .both)
         XCTAssertEqual(c.engageRatio, c.pinchEngageRatio)
     }
@@ -48,32 +48,8 @@ final class PinchEngineTests: XCTestCase {
         XCTAssertNotNil(lastMove(e))
     }
 
-    func testIndexPinchClicks() {
-        arm()
-        // Landmark smoothing makes the tips converge over ~8 frames.
-        let down = feed(SyntheticHand.pinching([.index], gap: 0.04), frames: 12)
-        let up = feed(SyntheticHand.pointing(), frames: 12)
-        let all = down + up
-        XCTAssertEqual(downs(all), [.left])
-        XCTAssertEqual(ups(all), [.left])
-    }
 
-    func testMiddlePinchRightClicks() {
-        arm()
-        let all = feed(SyntheticHand.pinching([.middle], gap: 0.04), frames: 12)
-            + feed(SyntheticHand.pointing(), frames: 12)
-        XCTAssertEqual(downs(all), [.right])
-        XCTAssertEqual(ups(all), [.right])
-    }
 
-    func testHeldPinchAnnouncesAfterTapWindow() {
-        arm()
-        // Held still past pressAnnounceDelay (0.60 s ≈ 18 frames): the down is sent
-        // while still held (long-press works), before any release.
-        let e = feed(SyntheticHand.pinching([.index], gap: 0.04), frames: 36)
-        XCTAssertEqual(downs(e), [.left])
-        XCTAssertEqual(ups(e), [])
-    }
 
     func testThreeTipScrollFromPointingDoesNotClick() {
         arm()
@@ -109,44 +85,9 @@ final class PinchEngineTests: XCTestCase {
         XCTAssertLessThan(b.x, a.x)
     }
 
-    func testReleasingPinchDoesNotJumpCursor() {
-        arm()
-        feed(SyntheticHand.pointing(), frames: 20)
-        let e = feed(SyntheticHand.pinching([.index], gap: 0.04), frames: 12)
-            + feed(SyntheticHand.pointing(), frames: 12)
-        // The first move after release starts from the press point (no jump);
-        // later moves glide back onto the fingertip.
-        guard let upIndex = e.firstIndex(where: { if case .buttonUp = $0 { return true } else { return false } }),
-              case .buttonUp(_, let upAt, _) = e[upIndex] else {
-            return XCTFail("no click")
-        }
-        let firstMove = e[(upIndex + 1)...].lazy.compactMap { ev -> Vec2? in
-            if case .move(let p) = ev { return p } else { return nil }
-        }.first
-        if let firstMove {
-            XCTAssertLessThan(firstMove.distance(to: upAt), 0.03)
-        }
-    }
 
 
-    func testZeroAnnounceDelayPostsDownOnThePressFrame() {
-        var config = GestureConfig.default
-        config.pressAnnounceDelay = 0
-        engine = GestureEngine(config: config)
-        arm()
-        let e = feed(SyntheticHand.pinching([.index], gap: 0.04), frames: 12)
-        XCTAssertEqual(downs(e), [.left])
-        XCTAssertEqual(GestureConfig.default.pressAnnounceDelay, 0.60, accuracy: 1e-9)
-    }
 
-    func testHandArrivingMidPinchStillGetsACursorAndClicks() {
-        engine.config.controlTrigger = .anyHand
-        let e = feed(SyntheticHand.pinching([.index], gap: 0.04), frames: 12)
-            + feed(SyntheticHand.pointing(), frames: 12)
-        XCTAssertNotNil(e.first { if case .move = $0 { return true } else { return false } })
-        XCTAssertEqual(downs(e), [.left])
-        XCTAssertEqual(ups(e), [.left])
-    }
 
     func testForceReleaseWithUnannouncedPressSendsNothing() {
         arm()
@@ -159,15 +100,16 @@ final class PinchEngineTests: XCTestCase {
         e.compactMap { if case .swipe(let n, let d) = $0 { return "\(n.rawValue)\(d.rawValue)" } else { return nil } }
     }
 
-    func testThreeFingerFlickSwipes() {
-        arm()
-        var e = feed(SyntheticHand.swipePose(.three), frames: 12) // settle
+    func testThreeFingerPoseIsTheRightClickNotASwipe() {
+        // Index, middle and ring up with the pinky down is upstream's pinky
+        // dip: it right-clicks, and so can't also be a swipe pose.
+        feed(SyntheticHand.openRelaxed(), frames: 10)
+        var e = feed(SyntheticHand.swipePose(.three), frames: 12)
         for i in 1...8 {
             e += feed(SyntheticHand.swipePose(.three, wrist: Vec2(0.5 - Double(i) * 0.03, 0.7)))
         }
-        // Camera x shrinking = the user's hand moving right (mirrored view).
-        XCTAssertEqual(swipes(e), ["3right"])
-        XCTAssertEqual(downs(e), [])
+        XCTAssertEqual(swipes(e), [])
+        XCTAssertEqual(downs(e), [.right])
     }
 
     func testFourFingerFlickUp() {
@@ -199,7 +141,8 @@ final class PinchEngineTests: XCTestCase {
 
     func testRingPinchLooksUpOnce() {
         arm()
-        let e = feed(SyntheticHand.pinching([.ring], gap: 0.04), frames: 16)
+        // Pinky kept up (a curled pinky would be the right-click dip).
+        let e = feed(SyntheticHand.pinchFinger(.ring, gap: 0.04), frames: 16)
         XCTAssertEqual(e.filter { $0 == .lookUp }.count, 1)
         XCTAssertEqual(downs(e), [])
     }
@@ -273,12 +216,12 @@ final class PinchEngineTests: XCTestCase {
     }
 
     func testDisablingLookUpMidLatchUnblocksClicks() {
-        arm()
-        feed(SyntheticHand.pinching([.ring], gap: 0.04), frames: 16)
+        feed(SyntheticHand.openRelaxed(), frames: 10)
+        feed(SyntheticHand.pinchFinger(.ring, gap: 0.04), frames: 16)
         engine.config.lookUpEnabled = false
-        feed(SyntheticHand.pointing(), frames: 12)
-        let e = feed(SyntheticHand.pinching([.index], gap: 0.04), frames: 12)
-            + feed(SyntheticHand.pointing(), frames: 12)
+        feed(SyntheticHand.openRelaxed(), frames: 12)
+        let e = feed(SyntheticHand.mouseTap(indexDown: true), frames: 8)
+            + feed(SyntheticHand.openRelaxed(), frames: 8)
         XCTAssertEqual(downs(e), [.left])
     }
 
@@ -335,15 +278,6 @@ final class PinchEngineTests: XCTestCase {
         XCTAssertEqual(downs(e), [], "a thumb resting on the curled middle finger is not a click")
     }
 
-    func testWebcamPinchesClickAndRightClick() {
-        feed(SyntheticHand.pointingAsSeenByWebcam(), frames: 8)
-        let left = feed(SyntheticHand.pinchingAsSeenByWebcam([.index], gap: 0.05), frames: 12)
-            + feed(SyntheticHand.pointingAsSeenByWebcam(), frames: 12)
-        XCTAssertEqual(downs(left), [.left])
-        let right = feed(SyntheticHand.pinchingAsSeenByWebcam([.middle], gap: 0.05), frames: 12)
-            + feed(SyntheticHand.pointingAsSeenByWebcam(), frames: 12)
-        XCTAssertEqual(downs(right), [.right])
-    }
 
     func testWebcamThreeTipScrollWithRingAndPinkyCurledNearTheThumb() {
         feed(SyntheticHand.pointingAsSeenByWebcam(), frames: 8)
@@ -418,20 +352,7 @@ final class PinchEngineTests: XCTestCase {
         XCTAssertLessThan(snap!.distance(to: before), 0.03, "the cursor snaps back to where the flick began")
     }
 
-    func testALightPinchClicks() {
-        // Fingertips close, not pressed together (thumb→index ≈0.17).
-        arm()
-        let e = feed(SyntheticHand.pinching([.index], gap: 0.17), frames: 14)
-            + feed(SyntheticHand.pointing(), frames: 14)
-        XCTAssertEqual(downs(e), [.left])
-    }
 
-    func testALightPinchRightClicks() {
-        arm()
-        let e = feed(SyntheticHand.pinching([.middle], gap: 0.17), frames: 14)
-            + feed(SyntheticHand.pointing(), frames: 14)
-        XCTAssertEqual(downs(e), [.right])
-    }
 
     func testRingAndPinkyStillNeedATruePinch() {
         arm()
