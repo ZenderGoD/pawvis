@@ -392,7 +392,7 @@ private struct TrackingSettingsTab: View {
     private var triggerCaption: String {
         switch store.settings.gestures.controlTrigger {
         case .pointer:
-            return "Your hands are tracked whenever tracking is on, but the cursor only follows after you show an open hand — all four fingers up, thumb free. Close your hand into a fist for a moment — or take it out of view — to park the cursor again. A click or drag in progress never lets go, and the claw dims while control is parked."
+            return "Raise your index finger to take the cursor; make a fist for a moment — or take your hand out of view — to let go. A click or drag in progress never lets go, and the claw dims while control is parked."
         case .anyHand:
             return "Any hand the camera sees moves the cursor immediately — no trigger gesture."
         case .gesturesOnly:
@@ -409,26 +409,23 @@ private struct MouseSettingsTab: View {
     var body: some View {
         SettingsPage {
             VStack(alignment: .leading, spacing: 5) {
-                HStack(spacing: 8) {
-                    Button("Open Gesture Guide") { GuideWindow.show() }
-                    Button("Practice the moves") { PracticeWindow.show() }
-                }
-                CaptionText("Every gesture, illustrated — the mouse set below plus anything you assign in the Gestures tab. Practice runs the basics (control, move, click, drag, scroll, right-click) against live targets, with the tracker's view of your hand alongside.")
+                Button("Open Gesture Guide") { GuideWindow.show() }
+                CaptionText("Every gesture — the pinch controls below plus anything you assign in the Gestures tab.")
             }
 
             Divider()
 
             VStack(alignment: .leading, spacing: 5) {
-                Text("Click — mouse tap")
+                Text("Click — pinch")
                     .font(.callout)
-                CaptionText("Hold your hand open and dip your index finger like tapping a mouse button — keep the others up. Measured against the middle finger, so tilting your whole hand can't click. The cursor rides your \(store.settings.gestures.pointerSource.inlineName).")
+                CaptionText("Pinch your thumb and index fingertip to click; hold the pinch and move to drag. The cursor rides your \(store.settings.gestures.pointerSource.inlineName) and holds still while a pinch closes.")
             }
 
             LabeledSlider(
                 label: "Sensitivity",
-                caption: "Right = a lighter dip clicks. Left = the finger must dip further.",
+                caption: "Right = a looser pinch clicks. Left = the fingertips must touch.",
                 value: $store.settings.gestures.pinchEngageRatio,
-                range: 0.30...0.60)
+                range: 0.20...0.60)
 
             LabeledSlider(
                 label: "Click vs. grab",
@@ -442,49 +439,19 @@ private struct MouseSettingsTab: View {
 
             SettingToggle(
                 title: "Right-click",
+                caption: "Pinch thumb and middle fingertip; hold and move to right-drag.",
                 isOn: $store.settings.gestures.rightClickEnabled)
-
-            SettingRow(
-                title: "Right-click finger",
-                caption: "Dip that finger like a mouse button to right-click; hold it down to right-drag. Measured against its neighbor, so hand tilt can't trigger it."
-            ) {
-                Picker("", selection: $store.settings.gestures.rightClickFinger) {
-                    Text("Pinky").tag(Finger.little)
-                    Text("Ring").tag(Finger.ring)
-                    Text("Middle").tag(Finger.middle)
-                }
-                .disabled(!store.settings.gestures.rightClickEnabled)
-            }
-
-            Divider()
-
-            SettingToggle(
-                title: "Middle-click",
-                caption: "Off by default. Gives a third finger the middle mouse button — open links in background tabs, close tabs with one click.",
-                isOn: $store.settings.gestures.middleClickEnabled)
-
-            SettingRow(
-                title: "Middle-click finger",
-                caption: "Dips exactly like the right-click finger. If it collides with the right-click finger, right-click keeps it."
-            ) {
-                Picker("", selection: $store.settings.gestures.middleClickFinger) {
-                    Text("Ring").tag(Finger.ring)
-                    Text("Middle").tag(Finger.middle)
-                    Text("Pinky").tag(Finger.little)
-                }
-                .disabled(!store.settings.gestures.middleClickEnabled)
-            }
 
             Divider()
 
             SettingToggle(
                 title: "Scroll gesture",
-                caption: "Fold your middle and ring fingers in — index and pinky stay up — then move your hand up and down to scroll. The cursor parks while the pose is held.",
+                caption: "Pinch thumb, index and middle fingertips together and move your hand to scroll — up/down and sideways. The cursor parks while you scroll.",
                 isOn: $store.settings.gestures.scrollEnabled)
 
             SettingToggle(
                 title: "Horizontal scrolling",
-                caption: "Sideways hand movement scrolls sideways too, with the same deadband per axis. Off: only vertical movement scrolls.",
+                caption: "Sideways hand movement scrolls sideways too. Off: only vertical movement scrolls.",
                 isOn: Binding(
                     get: { store.settings.gestures.scrollAxes == .both },
                     set: { store.settings.gestures.scrollAxes = $0 ? .both : .vertical }))
@@ -492,7 +459,7 @@ private struct MouseSettingsTab: View {
 
             SettingToggle(
                 title: "Invert scroll direction",
-                caption: "On: moving your hand up scrolls the page down. Vertical only — horizontal scrolling always follows the hand.",
+                caption: "Scrolling follows your Mac's natural-scrolling setting; this flips it.",
                 isOn: $store.settings.gestures.scrollInvert)
                 .disabled(!store.settings.gestures.scrollEnabled)
 
@@ -502,6 +469,30 @@ private struct MouseSettingsTab: View {
                 value: $store.settings.gestures.scrollGain,
                 range: GestureConfig.scrollGainRange)
                 .disabled(!store.settings.gestures.scrollEnabled)
+
+            Divider()
+
+            SettingToggle(
+                title: "Swipes",
+                caption: "Hold index, middle and ring up (3 fingers) or all four (4 fingers) — the cursor freezes — and flick your hand.",
+                isOn: $store.settings.gestures.swipeEnabled)
+
+            ForEach(SwipeFingerCount.allCases, id: \.self) { fingers in
+                ForEach(SwipeDirection.allCases, id: \.self) { direction in
+                    SettingRow(title: "\(fingers.rawValue) fingers, hand moves \(direction.rawValue)") {
+                        GestureActionPicker(action: Binding(
+                            get: { store.settings.swipes.action(fingers: fingers, direction: direction) },
+                            set: { store.settings.swipes.setAction($0, fingers: fingers, direction: direction) }))
+                    }
+                    .disabled(!store.settings.gestures.swipeEnabled)
+                }
+            }
+
+            SettingToggle(title: "Look Up (thumb–ring pinch)", isOn: $store.settings.gestures.lookUpEnabled)
+            SettingToggle(title: "App switcher (thumb–pinky pinch, move sideways, let go)",
+                          isOn: $store.settings.gestures.appSwitcherEnabled)
+            SettingToggle(title: "Zoom (pinch with both hands, spread or close)",
+                          isOn: $store.settings.gestures.zoomEnabled)
 
             Divider()
 
@@ -519,7 +510,7 @@ private struct MouseSettingsTab: View {
 
             SettingRow(
                 title: "The cursor rides",
-                caption: "The palm barely moves while a finger dips, which is what keeps clicks from smearing into drags. The fingertip sources point more directly but wobble during finger clicks; they pair best with dwell click, where clicking moves no fingers."
+                caption: "The index fingertip is the default for the pinch controls; the cursor holds still while a pinch closes, so clicks land where you pointed."
             ) {
                 Picker("", selection: $store.settings.gestures.pointerSource) {
                     ForEach(PointerSource.allCases, id: \.self) { source in
@@ -1022,11 +1013,6 @@ private struct AboutTab: View {
             VStack(alignment: .leading, spacing: 5) {
                 Button("Replay the welcome tour") { WelcomeWindow.show() }
                 CaptionText("The first-run walkthrough: what Pawvis does, the permissions it needs, and the two gestures that carry most of the work. A new install sees it automatically — this is how to find it again.")
-            }
-
-            VStack(alignment: .leading, spacing: 5) {
-                Button("Practice the moves") { PracticeWindow.show() }
-                CaptionText("A two-minute practice round: take control, move, click, drag, scroll and right-click against live targets, with the tracker's live view of your hand telling you what it sees. It opens on its own once, right after the welcome tour — this is how to run it again, and each lesson can be skipped.")
             }
 
             Divider()

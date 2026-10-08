@@ -63,79 +63,24 @@ struct GestureGuideView: View {
     }
 
     private var pointingRows: [Row] {
-        var rows: [Row] = []
-        if store.settings.gestures.controlTrigger == .pointer {
-            rows.append(Row(
-                symbol: "hand.raised.fill",
-                panel: "full-take-control",
-                title: "Take control",
-                detail: "Show the camera an open hand — all four fingers up — and the claw brightens: you have the cursor. Pawvis keeps watching while you type or rest, but the cursor stays parked until you show the trigger. Make a brief fist to park it again."))
-        }
-        rows += [
-            Row(symbol: "hand.raised.fill",
-                panel: "full-move",
-                title: "Move",
-                detail: "Hold your hand open, fingers up, and move it — the claw cursor rides your \(store.settings.gestures.pointerSource.inlineName). The ring around the claw tightens as the click gesture forms."),
-            Row(symbol: "hand.point.up.left.fill",
-                panel: "full-click",
-                title: "Click",
-                detail: "Dip your index finger down, like tapping a mouse button (keep your other fingers up). Release quickly for a clean click — small wobbles are ignored. Twice quickly = double-click, three times = triple."),
-            Row(symbol: "hand.draw.fill",
-                panel: "full-drag",
-                title: "Drag / hold",
-                detail: "Hold the click gesture and move — grab a window title bar, select text, drag files. The button stays down until you lift your index finger. (Deliberate movement starts the drag right away; otherwise it begins after the click-vs-grab delay.)"),
+        [
+            Row(symbol: "hand.point.up.left.fill", title: "Point",
+                detail: "Raise your index finger. The cursor follows its tip. Make a fist to let go."),
+            Row(symbol: "hand.pinch.fill", title: "Click and drag",
+                detail: "Pinch thumb and index. Quick = click, twice = double-click, hold and move = drag."),
+            Row(symbol: "hand.pinch", title: "Right-click",
+                detail: "Pinch thumb and middle finger."),
+            Row(symbol: "arrow.up.and.down.and.arrow.left.and.right", title: "Scroll",
+                detail: "Pinch thumb, index and middle together, then move your hand — any direction."),
+            Row(symbol: "hand.raised.fingers.spread.fill", title: "Swipes",
+                detail: "3 fingers (index, middle, ring) or all 4 up, then flick. Defaults: up = Mission Control; 3 left/right = forward/back; 4 left/right = next/previous desktop. Change them in Settings → Mouse."),
+            Row(symbol: "rectangle.stack", title: "Switch apps",
+                detail: "Pinch thumb and pinky to open ⌘Tab, move sideways to pick, let go to switch."),
+            Row(symbol: "text.magnifyingglass", title: "Look Up",
+                detail: "Pinch thumb and ring finger over a word."),
+            Row(symbol: "plus.magnifyingglass", title: "Zoom",
+                detail: "Pinch thumb and index on both hands, then spread apart or bring together."),
         ]
-
-        if store.settings.gestures.dwellClickEnabled {
-            rows.append(Row(
-                symbol: "timer",
-                title: "Dwell click",
-                detail: "Hold the cursor still on a target and the ring tightens; after \(String(format: "%.1f", store.settings.gestures.dwellSeconds)) s of stillness a left click fires on its own. Move the cursor away, then settle again, for the next one. Holding a button, scrolling, or a parked cursor never dwells."))
-        }
-
-        if store.settings.gestures.rightClickEnabled {
-            let finger = store.settings.gestures.rightClickFinger
-            let fingerName = finger == .little ? "pinky" : finger.rawValue
-            rows.append(Row(
-                symbol: "hand.point.right.fill",
-                panel: "full-right-click-\(finger.rawValue)",
-                title: "Right-click",
-                detail: "Dip your \(fingerName) finger the same way — the claw turns blue while it's down. Hold it to right-drag."))
-        }
-
-        if store.settings.gestures.middleClickEnabled {
-            let finger = store.settings.gestures.middleClickFinger
-            let fingerName = finger == .little ? "pinky" : finger.rawValue
-            rows.append(Row(
-                symbol: "hand.point.up.braille.fill",
-                panel: "full-right-click-\(finger.rawValue)",
-                title: "Middle-click",
-                detail: "Dip your \(fingerName) finger the same way — the claw turns pink while it's down. Hold it to middle-drag."))
-        }
-
-        if store.settings.gestures.scrollEnabled {
-            let direction = store.settings.gestures.scrollInvert
-                ? "Move your hand up to scroll down and down to scroll up (you inverted the direction in Settings)."
-                : "Move your hand up to scroll up and down to scroll down."
-            let sideways = store.settings.gestures.scrollAxes == .both
-                ? " Sideways movement scrolls sideways."
-                : ""
-            rows.append(Row(
-                symbol: "arrow.up.arrow.down.circle.fill",
-                panel: "full-scroll",
-                title: "Scroll",
-                detail: "Fold your middle and ring fingers in — index and pinky stay up. \(direction)\(sideways) The cursor parks (with a light-blue ring) while the pose is held; relax your hand to let go."))
-        }
-
-        if store.settings.gestures.crissCrossDisableEnabled {
-            let crossings = store.settings.gestures.crissCrossDisableCrossings
-            rows.append(Row(
-                symbol: "hand.raised.fingers.spread.fill",
-                panel: "full-stop-tracking",
-                title: "Stop tracking",
-                detail: "Hold up both hands open with fingers spread wide — a double high-five — and wave them across each other. Once they've traded sides \(crossings == 2 ? "twice (over and back)" : "\(crossings) times"), tracking switches off entirely. Turn it back on from the menu bar."))
-        }
-        return rows
     }
 
     /// Gestures-only mode: the mouse set is off, and saying so beats listing

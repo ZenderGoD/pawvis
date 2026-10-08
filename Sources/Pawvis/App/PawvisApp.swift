@@ -26,7 +26,7 @@ struct PawvisApp: App {
                          controller: appDelegate.controller)
         }
 
-        Window("Pawvis Gesture Guide", id: GuideWindow.id) {
+        Window("Camera Controls Gesture Guide", id: GuideWindow.id) {
             GestureGuideView(store: appDelegate.controller.settingsStore)
         }
         .windowResizability(.contentSize)
@@ -38,19 +38,19 @@ struct PawvisApp: App {
         .windowResizability(.contentSize)
         .defaultPosition(.center)
 
-        Window("Welcome to Pawvis", id: WelcomeWindow.id) {
+        Window("Welcome to Camera Controls", id: WelcomeWindow.id) {
             WelcomeView(controller: appDelegate.controller)
         }
         .windowResizability(.contentSize)
         .defaultPosition(.center)
 
-        Window("Pawvis Practice", id: PracticeWindow.id) {
+        Window("Camera Controls Practice", id: PracticeWindow.id) {
             PracticeView(controller: appDelegate.controller)
         }
         .windowResizability(.contentSize)
         .defaultPosition(.center)
 
-        Window("Pawvis Theremin", id: ThereminWindow.id) {
+        Window("Camera Controls Theremin", id: ThereminWindow.id) {
             ThereminView(controller: appDelegate.controller)
         }
         .windowResizability(.contentSize)

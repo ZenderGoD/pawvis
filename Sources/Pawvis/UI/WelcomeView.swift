@@ -191,16 +191,16 @@ struct WelcomeView: View {
     private var gesturesCard: some View {
         card(icon: "hand.raised.fill", title: "Two gestures do most of it") {
             gestureRow(
-                art: Self.takeControlArt,
-                symbol: "hand.raised.fill",
-                title: "Open hand takes control",
-                caption: "All four fingers up, and the cursor rides your palm. A brief fist parks it.")
-            gestureRow(
-                art: Self.clickArt,
+                art: nil,
                 symbol: "hand.point.up.left.fill",
-                title: "Dip your index finger to click",
-                caption: "Like tapping a mouse button. Keep the other fingers up; hold the dip to drag.")
-            Text("Everything else is in the Gesture Guide: right-click, scroll, drags, custom gestures.")
+                title: "Raise your index finger",
+                caption: "The cursor rides your index fingertip. A brief fist parks it.")
+            gestureRow(
+                art: nil,
+                symbol: "hand.pinch.fill",
+                title: "Pinch thumb and index to click",
+                caption: "Hold the pinch and move to drag. Thumb–middle right-clicks.")
+            Text("Everything else is in the Gesture Guide: scroll, swipes, app switching, zoom, custom gestures.")
                 .font(.callout)
                 .foregroundStyle(.secondary)
                 .fixedSize(horizontal: false, vertical: true)
@@ -241,16 +241,8 @@ struct WelcomeView: View {
                     FirstRun.markCompleted()
                     controller.startTracking()
                     dismiss()
-                    // The practice round follows the tour, once per
-                    // install: the tour got the permissions, the round
-                    // teaches the moves. Marked seen as it opens, so a
-                    // closed window counts as a skip and it never nags.
-                    let lessons = PracticeCourse.lessons(
-                        for: controller.settingsStore.settings.gestures)
-                    if PracticePolicy.opensAfterWelcome(seen: PracticeProgress.seen, lessons: lessons) {
-                        PracticeProgress.markSeen()
-                        PracticeWindow.show()
-                    }
+                    // The practice round taught the open-hand controls; it
+                    // stays off until it is rewritten for the pinches.
                 }
                 .buttonStyle(.borderedProminent)
                 .keyboardShortcut(.defaultAction)
@@ -259,7 +251,7 @@ struct WelcomeView: View {
                 // Settings. (Not-determined is fine: Start asks in context.)
                 .disabled(camera == .denied)
             }
-            Text("Next comes a two-minute practice round that teaches the moves against live targets; skip it any time. Pawvis lives in the menu bar: click the claw to stop or start tracking, or open Settings, where this tour and the practice round can be run again.")
+            Text("Camera Controls lives in the menu bar: click the claw to stop or start tracking, or open Settings, where the Gesture Guide lists every pinch and this tour can be run again.")
                 .font(.caption)
                 .foregroundStyle(.secondary)
                 .fixedSize(horizontal: false, vertical: true)
