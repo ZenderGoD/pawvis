@@ -26,6 +26,13 @@ struct ScreenProjector {
         return union.isNull ? CGDisplayBounds(CGMainDisplayID()) : union
     }
 
+    /// The inverse of `toGlobal`: a global CG point to screen-normalized.
+    func toNormalized(_ point: CGPoint) -> Vec2? {
+        guard targetRect.width > 0, targetRect.height > 0 else { return nil }
+        return Vec2((point.x - targetRect.minX) / targetRect.width,
+                    (point.y - targetRect.minY) / targetRect.height)
+    }
+
     func toGlobal(_ norm: Vec2) -> CGPoint {
         CGPoint(
             x: targetRect.minX + norm.x * targetRect.width,

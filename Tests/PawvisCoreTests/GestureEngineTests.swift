@@ -22,6 +22,9 @@ final class GestureEngineTests: XCTestCase {
         // Positions here are computed from the palm; the index-tip pointer
         // has its own tests (PinchEngineTests).
         config.pointerSource = .palmCenter
+        // These suites assert hand-position mapping; trackpad-style
+        // pointing has its own tests (RelativePointerTests).
+        config.pointerMode = .absolute
         config.pressAnnounceDelay = 0
         return config
     }

@@ -25,6 +25,16 @@ public enum ControlTrigger: String, Codable, CaseIterable, Sendable {
     }
 }
 
+/// How the hand drives the cursor.
+public enum PointerMode: String, Codable, CaseIterable, Sendable {
+    /// Like a trackpad: control starts wherever the cursor already is, and
+    /// hand movement moves it from there. Default.
+    case relative
+    /// Each spot in front of the camera maps to a spot on screen; taking
+    /// control jumps the cursor to the hand.
+    case absolute
+}
+
 /// Which directions the scroll pose scrolls in. Vertical-only is the
 /// default — most content scrolls one way, and a hand hovering in the air
 /// always drifts a little sideways.
@@ -237,6 +247,8 @@ public struct GestureConfig: Codable, Equatable, Sendable {
     /// so they suit control styles whose clicks move no fingers — dwell
     /// clicking above all.
     public var pointerSource: PointerSource = .indexTip
+    /// Trackpad-style (relative, default) or hand-position mapping (absolute).
+    public var pointerMode: PointerMode = .relative
     /// sporecaster's landmark tuning, applied to every joint. Vision is noisier
     /// than MediaPipe, so this is the floor for smoothing, not the ceiling.
     public var smoothing: OneEuroFilter.Params = .landmark
@@ -277,7 +289,7 @@ public struct GestureConfig: Codable, Equatable, Sendable {
         case crissCrossDisableEnabled, crissCrossDisableCrossings
         case doubleClickInterval, doubleClickSlop, dragActivationDistance
         case dragStartDelay, dragIntentDistance, jitterDeadband
-        case pointerSource, smoothing, poseThresholds
+        case pointerSource, pointerMode, smoothing, poseThresholds
         case minHandConfidence, minJointConfidence, trackingLossGrace
         case interactionBox, reachMode, mirrorCamera
     }
@@ -374,6 +386,7 @@ public struct GestureConfig: Codable, Equatable, Sendable {
         // The pointer source is an enum: an unknown raw value already fails
         // decode and keeps the palm default, so there is no range to clamp.
         if let v = try? c.decodeIfPresent(PointerSource.self, forKey: .pointerSource) { pointerSource = v }
+        if let v = try? c.decodeIfPresent(PointerMode.self, forKey: .pointerMode) { pointerMode = v }
         if let v = try? c.decodeIfPresent(Int.self, forKey: .crissCrossDisableCrossings) {
             // Settings → Tracking → "Crossings required" stepper (`in: 1...6`).
             crissCrossDisableCrossings = v.clamped(to: 1...6)

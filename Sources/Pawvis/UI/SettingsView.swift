@@ -421,6 +421,13 @@ private struct MouseSettingsTab: View {
                 CaptionText("Pinch your thumb and index fingertip to click; hold the pinch and move to drag. The cursor rides your \(store.settings.gestures.pointerSource.inlineName) and holds still while a pinch closes.")
             }
 
+            SettingToggle(
+                title: "Move like a trackpad",
+                caption: "On: raising your finger takes the cursor from wherever it already is, and your hand moves it from there — no jump. Off: each spot in front of the camera maps to a spot on screen.",
+                isOn: Binding(
+                    get: { store.settings.gestures.pointerMode == .relative },
+                    set: { store.settings.gestures.pointerMode = $0 ? .relative : .absolute }))
+
             LabeledSlider(
                 label: "Sensitivity",
                 caption: "Right = a looser pinch clicks. Left = the fingertips must touch.",

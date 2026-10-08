@@ -330,6 +330,16 @@ public final class GestureEngine {
     private var middleButton = ButtonState()
     private var scroll = ScrollState()
     private var pointerAnchor = PointerAnchor()
+    /// Where the system cursor is now (screen-normalized), fed by the app
+    /// each frame. Relative mode starts control there, and re-anchors when
+    /// the real mouse/trackpad moved the cursor away from where we left it.
+    public var systemCursor: Vec2?
+    /// Relative mode: added to the hand's mapped point. Nil until control
+    /// arms (then anchored so the cursor starts where it already is).
+    private var relativeOffset: Vec2?
+    /// How far the real cursor may sit from ours before it counts as the
+    /// user having moved it with the mouse or trackpad.
+    private static let externalMoveTolerance = 0.02
     /// When the current pinch approach began (nil when none, or a press is
     /// held — the approach after a release gets a fresh window).
     private var approachSince: TimeInterval?
@@ -389,6 +399,7 @@ public final class GestureEngine {
         _ = forceRelease(at: 0)
         scroll = ScrollState()
         pointerAnchor.reset()
+        relativeOffset = nil
         approachSince = nil
         lastPressEnd = -.infinity
         lastPressEndPalm = nil
@@ -520,7 +531,30 @@ public final class GestureEngine {
         events += processCustomGestures(tracked, at: frame.time)
         let grabParked = customDetector.grabbingSlots.contains(primary.slotID)
 
-        if armed, let pointer = pointerPoint(features) {
+        if !armed { relativeOffset = nil } // re-arming starts from the cursor again
+        if armed, let rawPointer = pointerPoint(features) {
+            // Relative (trackpad) mode: offset the hand's mapped point so
+            // control starts where the cursor already is, follow the real
+            // cursor if the mouse moved it, and let the hand push against
+            // the screen edges without the offset running away.
+            var anchored = rawPointer
+            if config.pointerMode == .relative {
+                if relativeOffset == nil {
+                    relativeOffset = (systemCursor ?? cursor ?? rawPointer.clampedToUnit()) - rawPointer
+                } else if press == nil, let real = systemCursor, let ours = cursor,
+                          real.distance(to: ours) > Self.externalMoveTolerance {
+                    relativeOffset = real - rawPointer
+                    cursor = real
+                    pointerAnchor.reset()
+                }
+                anchored = rawPointer + (relativeOffset ?? .zero)
+                let edged = anchored.clampedToUnit()
+                if edged != anchored {
+                    relativeOffset = (relativeOffset ?? .zero) + (edged - anchored)
+                    anchored = edged
+                }
+            }
+            let pointer = rawPointer // scroll measures raw hand travel
             // 5. Cursor follows the configured pointer landmark (the palm by
             // default, chosen so the click gesture barely moves it) — unless
             // the scroll pose holds it parked, in which case palm travel
@@ -543,16 +577,16 @@ public final class GestureEngine {
             let hold = press == nil && (approachHolds || settling || scroll.active || swipe.isEngaged
                 || appSwitcher.active || zoom.active)
             if hold {
-                pointerAnchor.freeze(at: cursor ?? pointer.clampedToUnit())
+                pointerAnchor.freeze(at: cursor ?? anchored.clampedToUnit())
             } else {
-                pointerAnchor.unfreeze(raw: pointer, at: frame.time)
+                pointerAnchor.unfreeze(raw: anchored, at: frame.time)
             }
             if press != nil {
                 pointerAnchor.holdOffset(at: frame.time)
             } else {
                 pointerAnchor.releaseHold(at: frame.time)
             }
-            let clamped = pointerAnchor.point(raw: pointer, at: frame.time).clampedToUnit()
+            let clamped = pointerAnchor.point(raw: anchored, at: frame.time).clampedToUnit()
             if scroll.active {
                 if let anchor = scroll.anchor {
                     // Deadband against the anchor, like a drag's — per axis:
@@ -1478,6 +1512,7 @@ public final class GestureEngine {
         // not release a drag (sporecaster keeps slots alive 300 ms).
         if time - lastHandTime > config.trackingLossGrace {
             events.append(contentsOf: forceRelease(at: time))
+            relativeOffset = nil // a returning hand starts from the cursor again
             scroll = ScrollState() // a returning hand re-anchors from scratch
             dwell = DwellState() // …and must settle all over again to dwell
             crissCross = CrissCrossState() // hands truly gone: the wave restarts

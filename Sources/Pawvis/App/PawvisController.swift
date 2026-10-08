@@ -851,6 +851,8 @@ final class PawvisController: ObservableObject {
             // The camera is delivering again — failure over, overlay back.
             clearCameraFailure()
         }
+        // Trackpad-style pointing starts from (and follows) the real cursor.
+        engine.systemCursor = CGEvent(source: nil).flatMap { projector.toNormalized($0.location) }
         var (events, overlayState) = engine.process(HandFrame(time: time, hands: hands))
 
         // Fired custom gestures are commands for this controller, not mouse
