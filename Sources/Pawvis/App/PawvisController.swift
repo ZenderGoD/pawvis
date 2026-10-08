@@ -67,6 +67,7 @@ final class PawvisController: ObservableObject {
     private let mouse: MouseController
     private let overlay = OverlayController()
     private let actionRunner = GestureActionRunner()
+    private let appSwitcher = AppSwitcherController()
     /// A fired custom gesture's confirmation, shown in the status pill until
     /// its frame-time deadline (the pill is otherwise voice control's).
     private var gestureNotice: (text: String, until: TimeInterval)?
@@ -424,8 +425,9 @@ final class PawvisController: ObservableObject {
     /// hand-off, camera failure, and system sleep all funnel through here so
     /// a stuck synthetic button is impossible.
     private func releaseEverything() {
-        mouse.apply(engine.forceRelease(at: CACurrentMediaTime()))
+        deliver(engine.forceRelease(at: CACurrentMediaTime()), at: CACurrentMediaTime())
         mouse.releaseAllButtons()
+        appSwitcher.releaseCommand()
     }
 
     func toggleTracking() {
@@ -463,8 +465,9 @@ final class PawvisController: ObservableObject {
         guard trackingActive, !pausedForLock, !cameraBorrowed else { return }
         pausedForLock = true
         pauseReason = "Paused on the lock screen"
-        mouse.apply(engine.forceRelease(at: CACurrentMediaTime()))
+        deliver(engine.forceRelease(at: CACurrentMediaTime()), at: CACurrentMediaTime())
         mouse.releaseAllButtons()
+        appSwitcher.releaseCommand()
         engine.reset() // stale press/arm state must not survive into resume
         camera.stop()
         overlay.hide()
@@ -891,13 +894,13 @@ final class PawvisController: ObservableObject {
         // produced (a queued release must still land), then stop tracking
         // outright — the same full stop as the menu bar switch.
         if events.contains(.disableTracking) {
-            mouse.apply(events.filter { $0 != .disableTracking })
+            deliver(events.filter { $0 != .disableTracking }, at: time)
             Log.app.info("Tracking stopped by the criss-cross wave")
             stopTracking()
             return
         }
 
-        mouse.apply(events)
+        deliver(events, at: time)
 
         // While a button is held or a scroll is active, the idle throttle
         // must never engage. Hands are obviously in view then — the no-hands
@@ -905,7 +908,7 @@ final class PawvisController: ObservableObject {
         // inferred: dropping frames mid-press is the one failure this
         // feature must not be able to cause.
         let interacting = overlayState.grabbed || overlayState.rightGrabbed
-            || overlayState.isScrolling
+            || overlayState.isScrolling || overlayState.isSwitchingApps
         throttle.setInteracting(interacting)
         // The attention gate must never close mid-press either: same fact,
         // same mirror, second consumer.
@@ -938,6 +941,31 @@ final class PawvisController: ObservableObject {
     /// app that's frontmost the moment the gesture lands.
     private func frontmostBundleID() -> String? {
         NSWorkspace.shared.frontmostApplication?.bundleIdentifier
+    }
+
+    /// Every engine event goes through here — frame output and forceRelease
+    /// output alike — so non-mouse events (the app switcher's ⌘ above all)
+    /// are never dropped on the floor by `MouseController`.
+    private func deliver(_ events: [GestureEvent], at time: TimeInterval) {
+        for event in events {
+            switch event {
+            case .swipe(let fingers, let direction):
+                guard let action = settingsStore.settings.swipes.action(
+                    fingers: fingers, direction: direction) else { continue }
+                let feedback = actionRunner.perform(action)
+                gestureNotice = (text: "🐾 \(feedback)", until: time + Self.gestureNoticeSeconds)
+            case .lookUp:
+                actionRunner.press(KeyChord(key: "d", modifiers: [.control, .command]))
+            case .zoom(let direction):
+                actionRunner.press(KeyChord(key: direction == .zoomIn ? "=" : "-",
+                                            modifiers: [.command]))
+            case .appSwitcher(let step):
+                appSwitcher.apply(step)
+            default:
+                break
+            }
+        }
+        mouse.apply(events)
     }
 
     private func performCustomGesture(_ gesture: CustomGesture, at time: TimeInterval) {
@@ -999,7 +1027,14 @@ final class PawvisController: ObservableObject {
     // MARK: - Settings propagation
 
     private func apply(settings: PawvisSettings) {
-        engine.config = settings.gestures
+        var gestures = settings.gestures
+        // Synthetic scroll events don't get the system's natural-scrolling
+        // flip, so apply it here: with natural scrolling on (the macOS
+        // default), moving the hand up scrolls the content up, like a trackpad.
+        let natural = UserDefaults.standard
+            .persistentDomain(forName: UserDefaults.globalDomain)?["com.apple.swipescrolldirection"] as? Bool ?? true
+        if natural { gestures.scrollInvert.toggle() }
+        engine.config = gestures
         // The engine emits normalized scroll deltas; the speed dial applies
         // where the wheel pixels are composed.
         mouse.scrollGain = settings.gestures.scrollGain

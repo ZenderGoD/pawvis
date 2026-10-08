@@ -71,6 +71,18 @@ private func evalVideo(at url: URL, verbose: Bool) -> Bool {
             case .buttonDown:
                 presses += 1
                 if verbose { print(String(format: "  %6.2fs  (buttonDown)", time)) }
+            case .swipe(let n, let d):
+                print(String(format: "  %6.2fs  SWIPE %d %@", time, n.rawValue, d.rawValue))
+            case .lookUp:
+                print(String(format: "  %6.2fs  LOOKUP", time))
+            case .appSwitcher(let step):
+                print(String(format: "  %6.2fs  SWITCHER %@", time, "\(step)"))
+            case .zoom(let z):
+                print(String(format: "  %6.2fs  ZOOM %@", time, "\(z)"))
+            case .buttonUp(let b, _, let n):
+                if verbose { print(String(format: "  %6.2fs  (buttonUp %@ ×%d)", time, b.rawValue, n)) }
+            case .scroll(let dx, let dy):
+                if verbose { print(String(format: "  %6.2fs  (scroll %.3f %.3f)", time, dx, dy)) }
             default:
                 break
             }
@@ -86,6 +98,10 @@ private func evalVideo(at url: URL, verbose: Bool) -> Bool {
             print(String(format: "  %6.2fs  hands=%d open=%@ spread=%@ bunch=%@ thumb=%@",
                          time, hands.count, openness, spread, point,
                          features.thumbDirection()?.rawValue ?? "–"))
+            let ratios = Finger.allCases.map { f in
+                features.pinchRatio(to: f).map { String(format: "%@=%.2f", f.rawValue, $0) } ?? "\(f.rawValue)=–"
+            }.joined(separator: " ")
+            print("           pinch \(ratios) swipe=\(features.swipeFingerCount().map { "\($0.rawValue)" } ?? "–")")
         }
     }
 

@@ -95,6 +95,11 @@ final class GestureActionRunner {
         }
     }
 
+    /// A bare key chord (Look Up, zoom steps), through the same typist.
+    func press(_ chord: KeyChord) {
+        typer.press(chord)
+    }
+
     private func openApp(named name: String) -> String {
         let trimmed = name.trimmingCharacters(in: .whitespaces)
         guard !trimmed.isEmpty else { return "No app configured" }

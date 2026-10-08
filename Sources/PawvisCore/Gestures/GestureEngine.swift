@@ -613,6 +613,7 @@ public final class GestureEngine {
                              || pinchCrowded(by: .middle, features) || swipe.isEngaged
                              || appSwitcher.active || lookUpLatch.engaged || zoom.active
                              || otherHandPinching(tracked, primary: primary.slotID)
+                             || tipsGathered(features)
                              || fingerCurled(.index, features),
                          at: frame.time, events: &events)
             let leftHeld = isHeld(.left)
@@ -625,6 +626,7 @@ public final class GestureEngine {
                              || pinchCrowded(by: .index, features) || swipe.isEngaged
                              || appSwitcher.active || lookUpLatch.engaged || zoom.active
                              || otherHandPinching(tracked, primary: primary.slotID)
+                             || tipsGathered(features)
                              || fingerCurled(.middle, features),
                          at: frame.time, events: &events)
             updateButton(.middle, state: &middleButton, ratio: middleRatio(features),
@@ -938,7 +940,10 @@ public final class GestureEngine {
             scroll = ScrollState()
         } else {
             scroll.releaseFrames = 0
-            guard both.isSubset(of: features.fingersPinched(below: config.engageRatio)) else {
+            // Ring and pinky must stay out of it: all five tips bunched is
+            // the grab & fling gesture, not the three-tip scroll.
+            guard both.isSubset(of: features.fingersPinched(below: config.engageRatio)),
+                  !tipsGathered(features) else {
                 scroll.engageFrames = 0
                 return
             }
@@ -982,6 +987,16 @@ public final class GestureEngine {
             th.slotID != primary
                 && (looseFeatures(of: th.hand)?.fingersPinched(below: config.releaseRatio)
                     .contains(.index) ?? false)
+        }
+    }
+
+    /// Ring and pinky tips at the thumb too (raw distance — a bunched finger
+    /// can read curled): all five tips gathered is the grab & fling gesture,
+    /// never a click or a scroll.
+    private func tipsGathered(_ features: HandFeatures?) -> Bool {
+        guard let features else { return false }
+        return [Finger.ring, .little].allSatisfy {
+            (features.pinchRatio(to: $0) ?? .infinity) < config.releaseRatio
         }
     }
 

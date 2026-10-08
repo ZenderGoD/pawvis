@@ -80,6 +80,7 @@ public struct GeneralConfig: Codable, Equatable, Sendable {
 public struct PawvisSettings: Codable, Equatable, Sendable {
     public var gestures: GestureConfig = .default
     public var customGestures: CustomGestureSettings = CustomGestureSettings()
+    public var swipes: SwipeSettings = SwipeSettings()
     public var trainedGestures: TrainedGestureSettings = TrainedGestureSettings()
     public var voiceControl: VoiceControlConfig = VoiceControlConfig()
     public var overlay: OverlayConfig = OverlayConfig()
@@ -93,6 +94,7 @@ public struct PawvisSettings: Codable, Equatable, Sendable {
 
     enum CodingKeys: String, CodingKey {
         case gestures, customGestures, trainedGestures, voiceControl, overlay, general
+        case swipes
         case attention
         case theremin
         case dictation // legacy (pre-voice-control builds)
@@ -102,6 +104,7 @@ public struct PawvisSettings: Codable, Equatable, Sendable {
         var c = encoder.container(keyedBy: CodingKeys.self)
         try c.encode(gestures, forKey: .gestures)
         try c.encode(customGestures, forKey: .customGestures)
+        try c.encode(swipes, forKey: .swipes)
         try c.encode(trainedGestures, forKey: .trainedGestures)
         try c.encode(voiceControl, forKey: .voiceControl)
         try c.encode(overlay, forKey: .overlay)
@@ -117,6 +120,7 @@ public struct PawvisSettings: Codable, Equatable, Sendable {
         gestures = (try? c.decodeIfPresent(GestureConfig.self, forKey: .gestures)) ?? .default
         customGestures = (try? c.decodeIfPresent(CustomGestureSettings.self, forKey: .customGestures))
             ?? CustomGestureSettings()
+        swipes = (try? c.decodeIfPresent(SwipeSettings.self, forKey: .swipes)) ?? SwipeSettings()
         trainedGestures = (try? c.decodeIfPresent(TrainedGestureSettings.self, forKey: .trainedGestures))
             ?? TrainedGestureSettings()
         overlay = (try? c.decodeIfPresent(OverlayConfig.self, forKey: .overlay)) ?? OverlayConfig()

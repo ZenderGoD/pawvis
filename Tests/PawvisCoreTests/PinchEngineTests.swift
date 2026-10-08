@@ -253,4 +253,15 @@ final class PinchEngineTests: XCTestCase {
         XCTAssertTrue(e.contains(.zoom(.zoomIn)))
         XCTAssertEqual(downs(e), [])
     }
+
+    func testFiveTipGatherIsAGrabNotAScroll() {
+        arm()
+        var e: [GestureEvent] = []
+        for i in 0..<20 {
+            e += feed(SyntheticHand.gatheredForward(wrist: Vec2(0.5, 0.7 - Double(i) * 0.01)))
+        }
+        XCTAssertFalse(e.contains { if case .scroll = $0 { return true } else { return false } },
+                       "all five tips bunched is the grab gesture, not the three-tip scroll")
+        XCTAssertEqual(downs(e), [], "…and not a click either")
+    }
 }
