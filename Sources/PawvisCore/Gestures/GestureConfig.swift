@@ -70,19 +70,27 @@ public struct GestureConfig: Codable, Equatable, Sendable {
     // MARK: Click detection
     /// Thumb-tip to fingertip distance, in hand scales, below which a pinch
     /// engages (the Sensitivity slider; the key predates the pinch scheme).
-    /// Higher = a looser pinch clicks. Measured on a recorded webcam session:
-    /// real pinches ≈ 0.05, a thumb resting on the curled middle finger of a
-    /// pointing hand ≈ 0.22–0.30 — so engage sits well under the rest.
-    public var pinchEngageRatio: Double = 0.12
+    /// Higher = a looser pinch clicks. Light on purpose: fingertips need only
+    /// come close (a hard pinch reads ≈0.05). The thumb resting on a curled
+    /// finger (≈0.22–0.30) is excluded separately — that finger is folded
+    /// deep into the palm (see `HandFeatures.activePinchRatio`).
+    ///
+    /// Picked by sweeping a recorded session: 0.20 caught every click and
+    /// right-click and scrolled reliably; looser values made an index pinch
+    /// also read as a middle pinch (the middle tip rests ≈0.37–0.42 from the
+    /// thumb during it).
+    public var pinchEngageRatio: Double = 0.20
     /// How much past the engage threshold the ratio must recover to release:
     /// enough band to stop boundary chatter while the tips hover apart.
-    /// Kept small so release (0.18) stays under the resting-thumb distance:
-    /// a pinch that opens onto the curled middle finger must still release.
-    public var pinchReleaseHysteresis: Double = 0.06
+    public var pinchReleaseHysteresis: Double = 0.08
     /// What the engine compares the thumb–index pinch ratio against.
     public var engageRatio: Double { pinchEngageRatio }
     /// Release tracks engage by the hysteresis.
     public var releaseRatio: Double { engageRatio + pinchReleaseHysteresis }
+    /// Ring and pinky (Look Up, app switcher) need a true pinch: those
+    /// fingers rest close to the thumb (measured ≈0.2–0.4) in a relaxed hand.
+    public var strictEngageRatio: Double = 0.12
+    public var strictReleaseRatio: Double { strictEngageRatio + 0.06 }
     /// Consecutive frames past a threshold before the transition fires, in
     /// *both* directions. sporecaster needed none on MediaPipe; Vision's
     /// landmarks spike often enough that single-frame noise must not click.
@@ -147,7 +155,10 @@ public struct GestureConfig: Codable, Equatable, Sendable {
     /// Wide on purpose: after a pinch opens, the fingertip keeps springing
     /// back (to ≈1.3 when pointing) well past the release threshold; the hold
     /// lasts until it has mostly returned.
-    public var pinchApproachMargin: Double = 0.45
+    /// Zone = release + margin ≈ 0.53: wide enough for the second scroll
+    /// finger hovering on its way in (measured 0.17–0.46), well under a
+    /// relaxed index (≥0.8).
+    public var pinchApproachMargin: Double = 0.25
     /// The approach hold gives up after this long without a pinch closing, so
     /// a thumb merely resting near a finger can't park the cursor for good.
     public var pinchApproachMaxHold: TimeInterval = 0.40
@@ -278,6 +289,34 @@ public struct GestureConfig: Codable, Equatable, Sendable {
 
     public static let `default` = GestureConfig()
 
+    /// Bump whenever a tuning default below changes: saved settings carry
+    /// every value, so existing installs only pick up retuned defaults
+    /// through `adoptCurrentTuning()` (run once per version by the app).
+    public static let tuningVersion = 2
+
+    /// Replace the engine tuning — thresholds, timings, smoothing — with the
+    /// current defaults, keeping the user's own choices: switches, the
+    /// sensitivity-style preferences (scroll speed, click-vs-grab), pointer
+    /// mode and source, and the trigger.
+    public mutating func adoptCurrentTuning() {
+        let fresh = GestureConfig.default
+        pinchEngageRatio = fresh.pinchEngageRatio
+        pinchReleaseHysteresis = fresh.pinchReleaseHysteresis
+        strictEngageRatio = fresh.strictEngageRatio
+        pinchDebounceFrames = fresh.pinchDebounceFrames
+        pinchApproachMargin = fresh.pinchApproachMargin
+        pinchApproachMaxHold = fresh.pinchApproachMaxHold
+        releaseSettle = fresh.releaseSettle
+        pressAnnounceDelay = fresh.pressAnnounceDelay
+        swipeMinDistance = fresh.swipeMinDistance
+        swipeWindow = fresh.swipeWindow
+        swipeCooldown = fresh.swipeCooldown
+        appSwitcherStep = fresh.appSwitcherStep
+        zoomStep = fresh.zoomStep
+        smoothing = fresh.smoothing
+        poseThresholds = fresh.poseThresholds
+    }
+
     enum CodingKeys: String, CodingKey {
         case controlTrigger
         case pinchEngageRatio, pinchReleaseHysteresis, pinchDebounceFrames
@@ -317,7 +356,7 @@ public struct GestureConfig: Codable, Equatable, Sendable {
             // This is the reproduced bug: unclamped, 5.0 makes engageRatio
             // (×1.5) exceed any real hand's idle ratio, so every hand reads
             // as already-clicked, and releaseRatio becomes unreachable.
-            pinchEngageRatio = v.clamped(to: 0.06...0.40)
+            pinchEngageRatio = v.clamped(to: 0.06...0.50)
         }
         if let v = try? c.decodeIfPresent(Double.self, forKey: .pinchReleaseHysteresis) {
             // No slider. `pinchReleaseRatio` = engage + this, and it must

@@ -417,4 +417,42 @@ final class PinchEngineTests: XCTestCase {
         XCTAssertNotNil(snap)
         XCTAssertLessThan(snap!.distance(to: before), 0.03, "the cursor snaps back to where the flick began")
     }
+
+    func testALightPinchClicks() {
+        // Fingertips close, not pressed together (thumb→index ≈0.17).
+        arm()
+        let e = feed(SyntheticHand.pinching([.index], gap: 0.17), frames: 14)
+            + feed(SyntheticHand.pointing(), frames: 14)
+        XCTAssertEqual(downs(e), [.left])
+    }
+
+    func testALightPinchRightClicks() {
+        arm()
+        let e = feed(SyntheticHand.pinching([.middle], gap: 0.17), frames: 14)
+            + feed(SyntheticHand.pointing(), frames: 14)
+        XCTAssertEqual(downs(e), [.right])
+    }
+
+    func testRingAndPinkyStillNeedATruePinch() {
+        arm()
+        let e = feed(SyntheticHand.pinching([.ring], gap: 0.25), frames: 16)
+            + feed(SyntheticHand.pinching([.little], gap: 0.25), frames: 16)
+        XCTAssertEqual(e.filter { $0 == .lookUp }.count, 0)
+        XCTAssertEqual(switcher(e), [])
+    }
+
+    func testFingersSweepingPastTheThumbWhileOpeningDoNotScroll() {
+        // Raising an open hand: index and middle tips pass the thumb while
+        // ring and pinky are already up — not the three-tip scroll pinch.
+        arm()
+        var e: [GestureEvent] = []
+        for i in 0..<14 {
+            var hand = SyntheticHand.swipePose(.four, wrist: Vec2(0.5, 0.7 - Double(i) * 0.01))
+            let thumb = hand[.thumbTip]!
+            hand.setPoint(thumb + Vec2(0.03, 0) * 0.15, for: .indexTip)
+            hand.setPoint(thumb + Vec2(0.05, 0) * 0.15, for: .middleTip)
+            e += feed(hand)
+        }
+        XCTAssertFalse(e.contains { if case .scroll = $0 { return true } else { return false } })
+    }
 }

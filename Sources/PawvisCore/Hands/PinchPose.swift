@@ -28,18 +28,22 @@ extension HandFeatures {
     public static let pinchMinReach = 0.35
 
     /// `pinchRatio(to:)`, or +∞ (definitely not pinching) when the finger is
-    /// folded too deep to be the one pinching. Nil when joints are missing.
+    /// folded too deep (by reach) to be the one pinching. (Joint angle can't
+    /// gate this: a real pinching index measured as low as 0.6 rad — "curled"
+    /// — mid-pinch.) Nil when joints are missing.
     public func activePinchRatio(to finger: Finger) -> Double? {
         guard let ratio = pinchRatio(to: finger) else { return nil }
         if let reach = reach(of: finger), reach < Self.pinchMinReach { return .infinity }
         return ratio
     }
 
-    /// Fingers that may be closing into a pinch: inside `ratio` and not
-    /// closed into the palm (a thumb resting on the curled middle finger of a
-    /// pointing hand, or tucked across a fist, is not on its way to a pinch).
+    /// Fingers that may be closing into a pinch: inside `ratio`, by the
+    /// same reach-gated distance as `fingersPinched` (a thumb resting on a
+    /// finger folded deep into the palm is not on its way to a pinch). Joint
+    /// angle can't gate this — an index closing on the thumb often reads
+    /// curled. Callers rule out a whole fist separately.
     public func fingersApproaching(below ratio: Double) -> Set<Finger> {
-        fingersPinched(below: ratio).filter { !isClosed($0) }
+        fingersPinched(below: ratio)
     }
 
     /// Up = raised by reach AND straight by joint angle. Reach alone reads a

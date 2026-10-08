@@ -758,14 +758,14 @@ public final class GestureEngine {
             || crissCross.engaged || !indexClear || !middleClear
         if config.lookUpEnabled,
            lookUpLatch.update(ratio: features?.activePinchRatio(to: .ring),
-                              engage: config.engageRatio, release: config.releaseRatio,
+                              engage: config.strictEngageRatio, release: config.strictReleaseRatio,
                               debounce: config.pinchDebounceFrames,
                               blocked: pinchBusy || switcherLatch.engaged) == .engaged {
             events.append(.lookUp)
         }
         if config.appSwitcherEnabled {
             switch switcherLatch.update(ratio: features?.activePinchRatio(to: .little),
-                                        engage: config.engageRatio, release: config.releaseRatio,
+                                        engage: config.strictEngageRatio, release: config.strictReleaseRatio,
                                         debounce: config.pinchDebounceFrames,
                                         blocked: pinchBusy || lookUpLatch.engaged) {
             case .engaged?:
@@ -1067,8 +1067,12 @@ public final class GestureEngine {
             scroll.releaseFrames = 0
             // Ring and pinky must stay out of it: all five tips bunched is
             // the grab & fling gesture, not the three-tip scroll.
+            // Ring and pinky stay down in a real scroll pinch (measured reach
+            // ≈0.13–0.5); with them raised, index and middle are merely
+            // sweeping past the thumb as the hand opens.
+            let ringPinkyRaised = features.isRaised(.ring) == true || features.isRaised(.little) == true
             guard both.isSubset(of: features.fingersPinched(below: config.engageRatio)),
-                  !tipsGathered(features) else {
+                  !tipsGathered(features), !ringPinkyRaised else {
                 scroll.engageFrames = 0
                 return
             }
@@ -1116,12 +1120,13 @@ public final class GestureEngine {
     private func tipsGathered(_ features: HandFeatures?) -> Bool {
         guard let features else { return false }
         return [Finger.ring, .little].allSatisfy {
-            (features.pinchRatio(to: $0) ?? .infinity) < config.engageRatio
+            (features.pinchRatio(to: $0) ?? .infinity) < config.strictEngageRatio
         }
     }
 
     private func pinchApproaching(_ features: HandFeatures?) -> Bool {
-        guard let features else { return false }
+        // A fist's tucked thumb sits near the curled tips: not a pinch forming.
+        guard let features, !features.isClosedFist() else { return false }
         return !features.fingersApproaching(
             below: config.releaseRatio + config.pinchApproachMargin)
             .intersection([.index, .middle, .ring]).isEmpty

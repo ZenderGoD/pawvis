@@ -71,6 +71,13 @@ final class SettingsStore: ObservableObject {
         }
         // Four-finger swipe up is off by default now; earlier builds saved it
         // as Mission Control. Clear it once; a later choice stays put.
+        // Engine tuning: saved settings carry every threshold, so a retuned
+        // default only reaches this install by refreshing it explicitly.
+        let tuningKey = "CameraControlsMigration.tuningVersion"
+        if defaults.integer(forKey: tuningKey) < GestureConfig.tuningVersion {
+            settings.gestures.adoptCurrentTuning()
+            defaults.set(GestureConfig.tuningVersion, forKey: tuningKey)
+        }
         if !defaults.bool(forKey: "CameraControlsMigration.fourUpOff") {
             settings.swipes.setAction(nil, fingers: .four, direction: .up)
             defaults.set(true, forKey: "CameraControlsMigration.fourUpOff")

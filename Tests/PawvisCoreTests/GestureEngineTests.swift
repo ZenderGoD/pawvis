@@ -264,7 +264,7 @@ final class GestureEngineTests: XCTestCase {
     func testPinchEngageRatioClampsToSliderMaxAndCannotWedgeTheEngine() throws {
         let decoded = try JSONDecoder().decode(
             GestureConfig.self, from: Data(#"{"pinchEngageRatio":5.0}"#.utf8))
-        XCTAssertEqual(decoded.pinchEngageRatio, 0.40, "clamped to the Sensitivity slider's max")
+        XCTAssertEqual(decoded.pinchEngageRatio, 0.50, "clamped to the Sensitivity slider's max")
         XCTAssertLessThan(decoded.releaseRatio, 1.0,
                           "release must stay under a real hand's idle ratio, or it can never fire")
 
@@ -637,12 +637,12 @@ final class GestureEngineTests: XCTestCase {
     func testHysteresisBandHoldsStateBothWays() {
         // Half-dipped from open: no click.
         feedFrames([SyntheticHand.pointing()], from: 0, count: 4)
-        let e1 = feedFrames([SyntheticHand.pinching([.index], gap: 0.15)], from: 0.15, count: 8)
+        let e1 = feedFrames([SyntheticHand.pinching([.index], gap: 0.24)], from: 0.15, count: 8)
         XCTAssertTrue(downs(e1).isEmpty, "a half-dip sits in the hysteresis band")
 
         // Full dip clicks; returning to half-dip must not release.
         feedFrames([SyntheticHand.pinching([.index], gap: 0.1)], from: 0.45, count: 3)
-        let e2 = feedFrames([SyntheticHand.pinching([.index], gap: 0.15)], from: 0.56, count: 8)
+        let e2 = feedFrames([SyntheticHand.pinching([.index], gap: 0.24)], from: 0.56, count: 8)
         XCTAssertTrue(ups(e2).isEmpty, "the band must not release a held tap")
         let e3 = feedFrames([SyntheticHand.pointing()], from: 0.85, count: 3)
         XCTAssertEqual(ups(e3).count, 1)

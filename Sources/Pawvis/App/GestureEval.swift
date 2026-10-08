@@ -46,7 +46,12 @@ private func evalVideo(at url: URL, verbose: Bool) -> Bool {
     reader.startReading()
 
     let tracking = HandTrackingService()
-    let engine = GestureEngine(config: .default)
+    var evalConfig = GestureConfig.default
+    // Threshold sweeps: CC_ENGAGE overrides the click pinch threshold.
+    if let raw = ProcessInfo.processInfo.environment["CC_ENGAGE"], let v = Double(raw) {
+        evalConfig.pinchEngageRatio = v
+    }
+    let engine = GestureEngine(config: evalConfig)
     var custom = CustomGestureDetector.Config()
     custom.enabled = Set(CustomGesture.allCases)
     engine.customConfig = custom
