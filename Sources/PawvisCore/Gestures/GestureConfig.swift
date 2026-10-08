@@ -152,6 +152,15 @@ public struct GestureConfig: Codable, Equatable, Sendable {
                              cooldown: swipeCooldown)
     }
 
+    // MARK: Look Up and app switcher
+    /// Thumb–ring pinch looks up the item under the cursor (⌃⌘D).
+    public var lookUpEnabled: Bool = true
+    /// Hold a thumb–pinky pinch for the ⌘Tab switcher; move the hand
+    /// sideways to pick an app; open the pinch to switch.
+    public var appSwitcherEnabled: Bool = true
+    /// Screen-normalized sideways travel per app in the switcher.
+    public var appSwitcherStep: Double = 0.05
+
     // MARK: Dwell click
     /// Click by holding still: with cursor control armed and no button down,
     /// keeping the cursor inside a small radius for `dwellSeconds` emits one
@@ -235,6 +244,7 @@ public struct GestureConfig: Codable, Equatable, Sendable {
         case pinchEngageRatio, pinchReleaseHysteresis, pinchDebounceFrames
         case pinchApproachMargin, pressAnnounceDelay
         case swipeEnabled, swipeMinDistance, swipeWindow, swipeCooldown
+        case lookUpEnabled, appSwitcherEnabled, appSwitcherStep
         case rightClickEnabled, rightClickFinger
         case middleClickEnabled, middleClickFinger
         case scrollEnabled, scrollInvert, scrollAxes, scrollGain
@@ -300,6 +310,11 @@ public struct GestureConfig: Codable, Equatable, Sendable {
         }
         if let v = try? c.decodeIfPresent(TimeInterval.self, forKey: .swipeCooldown) {
             swipeCooldown = v.clamped(to: 0.1...2.0)
+        }
+        if let v = try? c.decodeIfPresent(Bool.self, forKey: .lookUpEnabled) { lookUpEnabled = v }
+        if let v = try? c.decodeIfPresent(Bool.self, forKey: .appSwitcherEnabled) { appSwitcherEnabled = v }
+        if let v = try? c.decodeIfPresent(Double.self, forKey: .appSwitcherStep) {
+            appSwitcherStep = v.clamped(to: 0.01...0.3)
         }
         if let v = try? c.decodeIfPresent(Bool.self, forKey: .rightClickEnabled) { rightClickEnabled = v }
         if let v = try? c.decodeIfPresent(Finger.self, forKey: .rightClickFinger) { rightClickFinger = v }

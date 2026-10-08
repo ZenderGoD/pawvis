@@ -313,6 +313,9 @@ public final class GestureEngine {
     private var scroll = ScrollState()
     private var pointerAnchor = PointerAnchor()
     private var swipe = SwipeDetector(params: GestureConfig.default.swipeParams)
+    private var lookUpLatch = PinchLatch()
+    private var switcherLatch = PinchLatch()
+    private var appSwitcher = AppSwitcherTracker()
     private var dwell = DwellState()
     private var crissCross = CrissCrossState()
     /// EMA of the primary hand's raw camera-space scale; nil until a hand is
@@ -340,6 +343,10 @@ public final class GestureEngine {
         if let p = press, p.announced {
             events.append(.buttonUp(p.button, at: cursor ?? p.downAt, clickCount: p.clickCount))
         }
+        // The switcher holds ⌘ down: it must always come back up.
+        if let step = appSwitcher.end(commit: false) { events.append(.appSwitcher(step)) }
+        lookUpLatch.reset()
+        switcherLatch.reset()
         press = nil
         leftButton = ButtonState()
         rightButton = ButtonState()
@@ -479,7 +486,7 @@ public final class GestureEngine {
             // Closing a pinch moves the fingertip: hold the cursor while any
             // pinch is forming (and while scrolling), then hand it back
             // without a jump. A press manages its own pinning (tap window).
-            let hold = press == nil && (pinchApproaching(features) || scroll.active || swipe.isEngaged)
+            let hold = press == nil && (pinchApproaching(features) || scroll.active || swipe.isEngaged || appSwitcher.active)
             if hold {
                 pointerAnchor.freeze(at: cursor ?? pointer.clampedToUnit())
             } else {
@@ -599,6 +606,7 @@ public final class GestureEngine {
                              || crissCross.engaged || sweeping || pointedParked
                              || trainedDwellBlock
                              || pinchCrowded(by: .middle, features) || swipe.isEngaged
+                             || appSwitcher.active || lookUpLatch.engaged
                              || fingerCurled(.index, features),
                          at: frame.time, events: &events)
             let leftHeld = isHeld(.left)
@@ -609,6 +617,7 @@ public final class GestureEngine {
                              || crissCross.engaged
                              || sweeping || pointedParked || trainedDwellBlock
                              || pinchCrowded(by: .index, features) || swipe.isEngaged
+                             || appSwitcher.active || lookUpLatch.engaged
                              || fingerCurled(.middle, features),
                          at: frame.time, events: &events)
             updateButton(.middle, state: &middleButton, ratio: middleRatio(features),
@@ -618,6 +627,36 @@ public final class GestureEngine {
                              || crissCross.engaged
                              || sweeping || pointedParked || trainedDwellBlock,
                          at: frame.time, events: &events)
+        }
+
+        // 6¼. Thumb–ring → Look Up; thumb–pinky → app switcher. Only from a
+        // hand doing nothing else, with index and middle clear of the thumb.
+        let indexClear = (features?.pinchRatio(to: .index) ?? 0) > config.releaseRatio
+        let middleClear = (features?.pinchRatio(to: .middle) ?? 0) > config.releaseRatio
+        let pinchBusy = !armed || press != nil || scroll.active || swipe.isEngaged
+            || crissCross.engaged || !indexClear || !middleClear
+        if config.lookUpEnabled,
+           lookUpLatch.update(ratio: features?.pinchRatio(to: .ring),
+                              engage: config.engageRatio, release: config.releaseRatio,
+                              debounce: config.pinchDebounceFrames,
+                              blocked: pinchBusy || switcherLatch.engaged) == .engaged {
+            events.append(.lookUp)
+        }
+        if config.appSwitcherEnabled {
+            switch switcherLatch.update(ratio: features?.pinchRatio(to: .little),
+                                        engage: config.engageRatio, release: config.releaseRatio,
+                                        debounce: config.pinchDebounceFrames,
+                                        blocked: pinchBusy || lookUpLatch.engaged) {
+            case .engaged?:
+                events.append(.appSwitcher(appSwitcher.begin(at: pointerPoint(features)?.x ?? 0.5)))
+            case .released?:
+                if let step = appSwitcher.end(commit: true) { events.append(.appSwitcher(step)) }
+            case nil:
+                if let x = pointerPoint(features)?.x {
+                    events += appSwitcher.move(to: x, step: config.appSwitcherStep)
+                        .map { .appSwitcher($0) }
+                }
+            }
         }
 
         // 6½. Dwell-to-click: with control armed and nothing else in flight,
@@ -652,6 +691,7 @@ public final class GestureEngine {
         overlay.middleGrabbed = middleButton.engaged
         overlay.isDragging = press?.dragging ?? false
         overlay.isScrolling = scroll.active
+        overlay.isSwitchingApps = appSwitcher.active
         overlay.closingProgress = closingProgress(for: ratio)
         overlay.dwellProgress = dwellProgress(at: frame.time)
 
@@ -750,7 +790,7 @@ public final class GestureEngine {
         if armed {
             armFrames = 0
             let pressing = press != nil || leftButton.engaged || rightButton.engaged
-                || middleButton.engaged || scroll.active
+                || middleButton.engaged || scroll.active || appSwitcher.active
             guard !pressing, isLettingGo(features) else {
                 disarmFrames = 0
                 return

@@ -198,4 +198,44 @@ final class PinchEngineTests: XCTestCase {
         }
         XCTAssertEqual(swipes(e), [])
     }
+
+    private func switcher(_ e: [GestureEvent]) -> [AppSwitcherStep] {
+        e.compactMap { if case .appSwitcher(let s) = $0 { return s } else { return nil } }
+    }
+
+    func testRingPinchLooksUpOnce() {
+        arm()
+        let e = feed(SyntheticHand.pinching([.ring], gap: 0.1), frames: 16)
+        XCTAssertEqual(e.filter { $0 == .lookUp }.count, 1)
+        XCTAssertEqual(downs(e), [])
+    }
+
+    func testPinkyPinchSwitchesApps() {
+        arm()
+        var e = feed(SyntheticHand.pinching([.little], gap: 0.1), frames: 12)
+        for i in 1...8 {
+            // Camera x shrinking = the hand moving right on screen (mirrored).
+            e += feed(SyntheticHand.pinching([.little], gap: 0.1,
+                                             wrist: Vec2(0.5 - Double(i) * 0.02, 0.7)))
+        }
+        e += feed(SyntheticHand.pointing(wrist: Vec2(0.34, 0.7)), frames: 12)
+        let steps = switcher(e)
+        XCTAssertEqual(steps.first, .begin)
+        XCTAssertTrue(steps.contains(.next))
+        XCTAssertEqual(steps.last, .commit)
+        XCTAssertEqual(downs(e), [])
+    }
+
+    func testForceReleaseCancelsAppSwitcher() {
+        arm()
+        feed(SyntheticHand.pinching([.little], gap: 0.1), frames: 12)
+        XCTAssertEqual(switcher(engine.forceRelease(at: t)), [.cancel])
+    }
+
+    func testHandLossCancelsAppSwitcher() {
+        arm()
+        feed(SyntheticHand.pinching([.little], gap: 0.1), frames: 12)
+        let e = feed(nil, frames: 15) // past the 0.30 s grace
+        XCTAssertEqual(switcher(e), [.cancel])
+    }
 }

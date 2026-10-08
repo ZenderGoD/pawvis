@@ -9,6 +9,18 @@ public enum SwipeDirection: String, Codable, CaseIterable, Sendable {
     case left, right, up, down
 }
 
+/// The ⌘Tab switcher, driven by a held thumb–pinky pinch.
+public enum AppSwitcherStep: Equatable, Sendable {
+    /// ⌘ goes down and Tab is pressed: the switcher opens on the next app.
+    case begin
+    /// Tab / ⇧Tab while ⌘ stays down.
+    case next, previous
+    /// ⌘ comes up: the selected app activates.
+    case commit
+    /// Escape, then ⌘ up: the switcher closes without switching.
+    case cancel
+}
+
 /// Discrete output of the gesture engine, consumed by the app's mouse
 /// controller. All positions are screen-normalized ([0,1], top-left origin).
 ///
@@ -43,6 +55,10 @@ public enum GestureEvent: Equatable, Sendable {
     /// A 3- or 4-finger flick finished (one-shot). The app maps it to the
     /// action assigned to that slot.
     case swipe(SwipeFingerCount, SwipeDirection)
+    /// Thumb–ring pinch (one-shot): look up the item under the cursor.
+    case lookUp
+    /// The app switcher's lifecycle; see `AppSwitcherStep`.
+    case appSwitcher(AppSwitcherStep)
 }
 
 /// Per-hand overlay data: small dots for every detected fingertip.
@@ -76,6 +92,8 @@ public struct OverlayState: Equatable, Sendable {
     /// True while the scroll pose is held: the cursor is parked
     /// and vertical hand movement scrolls.
     public var isScrolling: Bool = false
+    /// True while the ⌘Tab switcher is held open.
+    public var isSwitchingApps: Bool = false
     /// Pinch strength ramp: 0 = tips comfortably apart, 1 = pinched. Drives the
     /// closing-ring feedback around the cursor. Pinned at 1 while *any*
     /// button is down — the ring says "you are pressing", not which finger.
