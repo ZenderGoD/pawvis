@@ -36,7 +36,7 @@ final class PinchEngineTests: XCTestCase {
     func testDefaults() {
         let c = GestureConfig.default
         XCTAssertEqual(c.controlTrigger, .pointer)
-        XCTAssertEqual(c.pointerSource, .indexTip)
+        XCTAssertEqual(c.pointerSource, .palmCenter)
         XCTAssertEqual(c.rightClickFinger, .middle)
         XCTAssertEqual(c.scrollAxes, .both)
         XCTAssertEqual(c.engageRatio, c.pinchEngageRatio)

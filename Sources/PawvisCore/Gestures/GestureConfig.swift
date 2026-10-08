@@ -28,10 +28,10 @@ public enum ControlTrigger: String, Codable, CaseIterable, Sendable {
 /// How the hand drives the cursor.
 public enum PointerMode: String, Codable, CaseIterable, Sendable {
     /// Like a trackpad: control starts wherever the cursor already is, and
-    /// hand movement moves it from there. Default.
+    /// hand movement moves it from there.
     case relative
-    /// Each spot in front of the camera maps to a spot on screen; taking
-    /// control jumps the cursor to the hand.
+    /// Each spot in front of the camera maps to a spot on screen, as upstream
+    /// Pawvis does. Default.
     case absolute
 }
 
@@ -246,9 +246,10 @@ public struct GestureConfig: Codable, Equatable, Sendable {
     /// fingertip sources are more direct but wobble whenever a finger dips,
     /// so they suit control styles whose clicks move no fingers — dwell
     /// clicking above all.
-    public var pointerSource: PointerSource = .indexTip
-    /// Trackpad-style (relative, default) or hand-position mapping (absolute).
-    public var pointerMode: PointerMode = .relative
+    public var pointerSource: PointerSource = .palmCenter
+    /// Hand-position mapping (absolute, as upstream Pawvis — default) or
+    /// trackpad-style (relative, opt-in).
+    public var pointerMode: PointerMode = .absolute
     /// sporecaster's landmark tuning, applied to every joint. Vision is noisier
     /// than MediaPipe, so this is the floor for smoothing, not the ceiling.
     public var smoothing: OneEuroFilter.Params = .landmark

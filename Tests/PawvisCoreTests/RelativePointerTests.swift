@@ -13,6 +13,7 @@ final class RelativePointerTests: XCTestCase {
         config.reachMode = .manual
         config.mirrorCamera = false
         config.smoothing = OneEuroFilter.Params(minCutoff: 1e9, beta: 0, dCutoff: 1e9)
+        config.pointerMode = .relative // opt-in; the default is Pawvis's mapping
         engine = GestureEngine(config: config)
         t = 0
     }
@@ -31,8 +32,11 @@ final class RelativePointerTests: XCTestCase {
         e.reversed().lazy.compactMap { if case .move(let p) = $0 { return p } else { return nil } }.first
     }
 
-    func testDefaultIsRelative() {
-        XCTAssertEqual(GestureConfig.default.pointerMode, .relative)
+    func testDefaultIsPawvisMappingOnThePalm() {
+        // As upstream Pawvis: the palm drives the cursor, and hand position
+        // maps to screen position. Trackpad-style is the opt-in.
+        XCTAssertEqual(GestureConfig.default.pointerMode, .absolute)
+        XCTAssertEqual(GestureConfig.default.pointerSource, .palmCenter)
     }
 
     func testControlStartsWhereTheCursorAlreadyIs() {

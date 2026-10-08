@@ -64,8 +64,8 @@ final class GestureEngineDwellTests: XCTestCase {
         let c = GestureConfig.default
         XCTAssertFalse(c.dwellClickEnabled, "dwell click is strictly opt-in")
         XCTAssertEqual(c.dwellSeconds, 1.0, accuracy: 1e-9)
-        XCTAssertEqual(c.pointerSource, .indexTip,
-                       "the cursor rides the index fingertip unless asked otherwise")
+        XCTAssertEqual(c.pointerSource, .palmCenter,
+                       "the cursor rides the palm unless asked otherwise")
     }
 
     func testDwellAndPointerFieldsDecodeAndTolerateGarbage() throws {
@@ -79,7 +79,7 @@ final class GestureEngineDwellTests: XCTestCase {
             #"{"dwellClickEnabled":"sure","dwellSeconds":"soon","pointerSource":"nose"}"#.utf8))
         XCTAssertFalse(bogus.dwellClickEnabled, "a mistyped field keeps its default")
         XCTAssertEqual(bogus.dwellSeconds, 1.0, accuracy: 1e-9)
-        XCTAssertEqual(bogus.pointerSource, .indexTip)
+        XCTAssertEqual(bogus.pointerSource, .palmCenter)
     }
 
     func testDwellOffMeansNoDwellClicksEver() {

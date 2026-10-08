@@ -65,7 +65,7 @@ struct GestureGuideView: View {
     private var pointingRows: [Row] {
         [
             Row(symbol: "hand.point.up.left.fill", title: "Point",
-                detail: "Raise your index finger. The cursor follows its tip. Make a fist to let go."),
+                detail: "Raise your index finger. The cursor follows your palm. Make a fist to let go."),
             Row(symbol: "hand.pinch.fill", title: "Click and drag",
                 detail: "Pinch thumb and index. Quick = click, twice = double-click, hold and move = drag."),
             Row(symbol: "hand.pinch", title: "Right-click",

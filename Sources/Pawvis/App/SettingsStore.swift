@@ -19,6 +19,9 @@ final class SettingsStore: ObservableObject {
             settings = .default
         }
         migrate()
+        // `didSet` doesn't run during init: save what the migrations changed,
+        // or the next launch reads the old values back with the flags set.
+        persist()
     }
 
     /// One-time migrations for settings persisted by older builds.
@@ -56,6 +59,15 @@ final class SettingsStore: ObservableObject {
         if !defaults.bool(forKey: "PawvisMigration.attentionOnByDefault") {
             settings.attention.enabled = true
             defaults.set(true, forKey: "PawvisMigration.attentionOnByDefault")
+        }
+        // Camera Controls: the pointer went back to Pawvis's palm with hand-
+        // position mapping after the index-tip pointer tested badly. Settings
+        // written by the interim builds carry indexTip / relative, so move
+        // them over once; a later choice in Settings stays put.
+        if !defaults.bool(forKey: "CameraControlsMigration.palmPointer") {
+            settings.gestures.pointerSource = .palmCenter
+            settings.gestures.pointerMode = .absolute
+            defaults.set(true, forKey: "CameraControlsMigration.palmPointer")
         }
     }
 

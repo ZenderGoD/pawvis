@@ -423,7 +423,7 @@ private struct MouseSettingsTab: View {
 
             SettingToggle(
                 title: "Move like a trackpad",
-                caption: "On: raising your finger takes the cursor from wherever it already is, and your hand moves it from there — no jump. Off: each spot in front of the camera maps to a spot on screen.",
+                caption: "Off (default): each spot in front of the camera maps to a spot on screen. On: raising your finger takes the cursor from wherever it already is, and your hand moves it from there.",
                 isOn: Binding(
                     get: { store.settings.gestures.pointerMode == .relative },
                     set: { store.settings.gestures.pointerMode = $0 ? .relative : .absolute }))
@@ -517,7 +517,7 @@ private struct MouseSettingsTab: View {
 
             SettingRow(
                 title: "The cursor rides",
-                caption: "The index fingertip is the default for the pinch controls; the cursor holds still while a pinch closes, so clicks land where you pointed."
+                caption: "The palm is the default: it barely moves when you pinch, so clicks land where you pointed."
             ) {
                 Picker("", selection: $store.settings.gestures.pointerSource) {
                     ForEach(PointerSource.allCases, id: \.self) { source in

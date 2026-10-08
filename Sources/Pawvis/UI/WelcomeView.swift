@@ -194,7 +194,7 @@ struct WelcomeView: View {
                 art: nil,
                 symbol: "hand.point.up.left.fill",
                 title: "Raise your index finger",
-                caption: "The cursor rides your index fingertip. A brief fist parks it.")
+                caption: "The cursor rides your palm. A brief fist parks it.")
             gestureRow(
                 art: nil,
                 symbol: "hand.pinch.fill",
