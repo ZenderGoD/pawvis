@@ -79,12 +79,13 @@ final class CustomGestureEngineTests: XCTestCase {
         XCTAssertEqual(customFires(grabbed), [.grabFlingRight])
 
         // Released and moving open again: the cursor follows once more.
+        // Opening the hand releases the grab; then pointing moves the cursor
+        // (an open hand alone is the 4-finger swipe pose, which freezes it).
         var released: [GestureEvent] = []
-        for _ in 0..<6 {
+        for i in 0..<12 {
             wrist = wrist + Vec2(0.02, 0)
-            // Pointing, not open: an open hand is the 4-finger swipe pose,
-            // which freezes the cursor by design.
-            released += engine.process(HandFrame(time: t, hands: [SyntheticHand.pointing(wrist: wrist)])).events
+            let hand = i < 3 ? SyntheticHand.openRelaxed(wrist: wrist) : SyntheticHand.pointing(wrist: wrist)
+            released += engine.process(HandFrame(time: t, hands: [hand])).events
             t += 1.0 / 30
         }
         XCTAssertFalse(moves(released).isEmpty, "release must unpark the cursor")
