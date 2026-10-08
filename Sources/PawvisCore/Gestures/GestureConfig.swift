@@ -131,6 +131,9 @@ public struct GestureConfig: Codable, Equatable, Sendable {
     /// `releaseRatio + pinchApproachMargin` of the thumb, so closing a pinch
     /// can't drag the cursor off its target. See `PointerAnchor`.
     public var pinchApproachMargin: Double = 0.20
+    /// The approach hold gives up after this long without a pinch closing, so
+    /// a thumb merely resting near a finger can't park the cursor for good.
+    public var pinchApproachMaxHold: TimeInterval = 0.40
 
     /// How long a pinch press waits before its mouse-down is posted, unless
     /// it is released (a click) or dragged first. The window in which a pinch
@@ -248,7 +251,7 @@ public struct GestureConfig: Codable, Equatable, Sendable {
     enum CodingKeys: String, CodingKey {
         case controlTrigger
         case pinchEngageRatio, pinchReleaseHysteresis, pinchDebounceFrames
-        case pinchApproachMargin, pressAnnounceDelay
+        case pinchApproachMargin, pressAnnounceDelay, pinchApproachMaxHold
         case swipeEnabled, swipeMinDistance, swipeWindow, swipeCooldown
         case lookUpEnabled, appSwitcherEnabled, appSwitcherStep
         case zoomEnabled, zoomStep
@@ -304,6 +307,9 @@ public struct GestureConfig: Codable, Equatable, Sendable {
         }
         if let v = try? c.decodeIfPresent(Double.self, forKey: .pinchApproachMargin) {
             pinchApproachMargin = v.clamped(to: 0...0.5)
+        }
+        if let v = try? c.decodeIfPresent(TimeInterval.self, forKey: .pinchApproachMaxHold) {
+            pinchApproachMaxHold = v.clamped(to: 0.1...2.0)
         }
         if let v = try? c.decodeIfPresent(TimeInterval.self, forKey: .pressAnnounceDelay) {
             pressAnnounceDelay = v.clamped(to: 0...0.6)

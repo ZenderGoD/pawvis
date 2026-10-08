@@ -264,4 +264,64 @@ final class PinchEngineTests: XCTestCase {
                        "all five tips bunched is the grab gesture, not the three-tip scroll")
         XCTAssertEqual(downs(e), [], "…and not a click either")
     }
+
+    func testDisablingTheSwitcherMidHoldReleasesCommand() {
+        arm()
+        feed(SyntheticHand.pinching([.little], gap: 0.1), frames: 12)
+        engine.config.appSwitcherEnabled = false
+        var e = feed(SyntheticHand.pinching([.little], gap: 0.1), frames: 1)
+        XCTAssertEqual(switcher(e), [.cancel], "⌘ must come up when the switcher is turned off")
+        e = feed(SyntheticHand.pointing(wrist: Vec2(0.4, 0.7)), frames: 20)
+        XCTAssertNotNil(lastMove(e), "…and the cursor is no longer held")
+    }
+
+    func testDisablingLookUpMidLatchUnblocksClicks() {
+        arm()
+        feed(SyntheticHand.pinching([.ring], gap: 0.1), frames: 16)
+        engine.config.lookUpEnabled = false
+        feed(SyntheticHand.pointing(), frames: 12)
+        let e = feed(SyntheticHand.pinching([.index], gap: 0.1), frames: 12)
+            + feed(SyntheticHand.pointing(), frames: 12)
+        XCTAssertEqual(downs(e), [.left])
+    }
+
+    func testZoomStillWorksWhenThePrimaryPinchesFirst() {
+        arm()
+        // The primary pinches alone long enough to begin (not announce) a press…
+        feed(SyntheticHand.pinching([.index], gap: 0.1, wrist: Vec2(0.65, 0.7)), frames: 10)
+        // …then the second hand joins and both spread.
+        var e: [GestureEvent] = []
+        for i in 0..<20 {
+            t += 1.0 / 30
+            let spread = 0.15 + Double(i) * 0.015
+            e += engine.process(HandFrame(time: t, hands: [
+                SyntheticHand.pinching([.index], gap: 0.1, wrist: Vec2(0.5 + spread, 0.7), chirality: .right),
+                SyntheticHand.pinching([.index], gap: 0.1, wrist: Vec2(0.5 - spread, 0.7), chirality: .left),
+            ])).events
+        }
+        XCTAssertTrue(e.contains(.zoom(.zoomIn)))
+        XCTAssertEqual(downs(e), [], "a pinch that becomes half of a zoom never clicks or drags")
+    }
+
+    /// Pointing with the thumb resting along the index finger: inside the
+    /// approach zone (ratio ≈ 0.58) but never pinching.
+    private func pointingThumbBesideIndex(wrist: Vec2) -> Hand {
+        var hand = SyntheticHand.pointing(wrist: wrist)
+        let thumbTip = hand[.indexTip]! + Vec2(-0.05, 0.57) * 0.15
+        hand.setPoint(thumbTip, for: .thumbTip)
+        hand.setPoint(wrist.lerp(to: thumbTip, t: 0.72), for: .thumbIP)
+        hand.setPoint(wrist.lerp(to: thumbTip, t: 0.45), for: .thumbMP)
+        return hand
+    }
+
+    func testThumbRestingBesideIndexDoesNotFreezeTheCursorForever() {
+        feed(pointingThumbBesideIndex(wrist: Vec2(0.5, 0.7)), frames: 20)
+        var late: [GestureEvent] = []
+        for i in 0..<30 {
+            let e = feed(pointingThumbBesideIndex(wrist: Vec2(0.5 + Double(i) * 0.008, 0.7)))
+            if i >= 15 { late += e }
+        }
+        XCTAssertNotNil(lastMove(late), "a pinch that never closes stops holding the cursor")
+        XCTAssertEqual(downs(late), [])
+    }
 }

@@ -59,6 +59,14 @@ public final class GestureEngine {
             }
             swipe.params = config.swipeParams
             if !config.swipeEnabled { swipe.reset() }
+            if config.appSwitcherEnabled != oldValue.appSwitcherEnabled
+                || config.lookUpEnabled != oldValue.lookUpEnabled {
+                // Turned off mid-hold, the latch would never see its release:
+                // the switcher's ⌘ would stay down and the latch would keep
+                // blocking clicks. Unwind everything, like the other
+                // mid-gesture setting changes.
+                pendingEvents = forceRelease(at: lastHandTime)
+            }
             if config.dwellClickEnabled != oldValue.dwellClickEnabled {
                 // Off mid-dwell: the timer dies with the switch. On: a fresh
                 // settle starts it from zero.
@@ -312,6 +320,9 @@ public final class GestureEngine {
     private var middleButton = ButtonState()
     private var scroll = ScrollState()
     private var pointerAnchor = PointerAnchor()
+    /// When the current pinch approach began (nil when none, or a press is
+    /// held — the approach after a release gets a fresh window).
+    private var approachSince: TimeInterval?
     private var swipe = SwipeDetector(params: GestureConfig.default.swipeParams)
     private var lookUpLatch = PinchLatch()
     private var switcherLatch = PinchLatch()
@@ -362,6 +373,7 @@ public final class GestureEngine {
         _ = forceRelease(at: 0)
         scroll = ScrollState()
         pointerAnchor.reset()
+        approachSince = nil
         swipe.reset()
         zoom.reset()
         dwell = DwellState()
@@ -462,7 +474,13 @@ public final class GestureEngine {
                                     at: frame.time) {
             events.append(.swipe(fired.0, fired.1))
         }
-        // 4b. Two-hand zoom.
+        // 4b. Two-hand zoom. A primary pinch that began a beat before the
+        // other hand's was never announced: it is half of the zoom, so drop
+        // it silently (its button stays engaged until the pinch opens), as
+        // the scroll pinch does.
+        if let p = press, !p.announced, otherHandPinching(tracked, primary: primary.slotID) {
+            press = nil
+        }
         events += zoom.update(pinchPoints: zoomPinchPoints(tracked), step: config.zoomStep)
             .map { .zoom($0) }
 
@@ -491,7 +509,16 @@ public final class GestureEngine {
             // Closing a pinch moves the fingertip: hold the cursor while any
             // pinch is forming (and while scrolling), then hand it back
             // without a jump. A press manages its own pinning (tap window).
-            let hold = press == nil && (pinchApproaching(features) || scroll.active || swipe.isEngaged || appSwitcher.active || zoom.active)
+            let approaching = press == nil && pinchApproaching(features)
+            if approaching {
+                if approachSince == nil { approachSince = frame.time }
+            } else {
+                approachSince = nil
+            }
+            let approachHolds = approaching
+                && frame.time - (approachSince ?? frame.time) < config.pinchApproachMaxHold
+            let hold = press == nil && (approachHolds || scroll.active || swipe.isEngaged
+                || appSwitcher.active || zoom.active)
             if hold {
                 pointerAnchor.freeze(at: cursor ?? pointer.clampedToUnit())
             } else {
