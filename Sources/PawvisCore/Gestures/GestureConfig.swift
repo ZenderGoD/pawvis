@@ -170,8 +170,10 @@ public struct GestureConfig: Codable, Equatable, Sendable {
     /// freezes — and flick the hand to swipe like a trackpad.
     public var swipeEnabled: Bool = true
     /// Screen-normalized palm travel inside `swipeWindow` that counts as a flick.
-    public var swipeMinDistance: Double = 0.10
-    public var swipeWindow: TimeInterval = 0.30
+    /// An open hand also moves the cursor, so a flick must be a short, fast
+    /// burst — more than an ordinary move to a target.
+    public var swipeMinDistance: Double = 0.15
+    public var swipeWindow: TimeInterval = 0.25
     /// No second swipe for this long, so the hand's return isn't a swipe back.
     public var swipeCooldown: TimeInterval = 0.6
 

@@ -343,6 +343,9 @@ public final class GestureEngine {
     /// When the current pinch approach began (nil when none, or a press is
     /// held — the approach after a release gets a fresh window).
     private var approachSince: TimeInterval?
+    /// Recent cursor positions, so a swipe can put the cursor back where it
+    /// was before the flick dragged it.
+    private var cursorHistory: [(time: TimeInterval, point: Vec2)] = []
     /// When the last press (any button) ended: the release settle window.
     private var lastPressEnd: TimeInterval = -.infinity
     /// The palm when that press ended. Only the fingertip springs back after
@@ -401,6 +404,7 @@ public final class GestureEngine {
         pointerAnchor.reset()
         relativeOffset = nil
         approachSince = nil
+        cursorHistory.removeAll()
         lastPressEnd = -.infinity
         lastPressEndPalm = nil
         swipe.reset()
@@ -504,6 +508,16 @@ public final class GestureEngine {
                                     palm: features?.pointerPoint(.palmCenter),
                                     at: frame.time) {
             events.append(.swipe(fired.0, fired.1))
+            // The open hand moves the cursor too, so the flick dragged it:
+            // put it back where the flick began and hold it there through
+            // the cooldown (then it glides back to the hand).
+            if press == nil, let start = swipe.lastFlickStart,
+               let before = cursorHistory.last(where: { $0.time <= start })?.point {
+                cursor = before
+                events.append(.move(to: before))
+                pointerAnchor.reset()
+                pointerAnchor.freeze(at: before)
+            }
         }
         // 4b. Two-hand zoom. A primary pinch that began a beat before the
         // other hand's was never announced: it is half of the zoom, so drop
@@ -574,7 +588,8 @@ public final class GestureEngine {
             let palmMoved = zip2(lastPressEndPalm, features?.pointerPoint(.palmCenter))
                 .map { $0.distance(to: $1) > Self.releaseSettlePalmTravel } ?? false
             let settling = frame.time - lastPressEnd < config.releaseSettle && !palmMoved
-            let hold = press == nil && (approachHolds || settling || scroll.active || swipe.isEngaged
+            let hold = press == nil && (approachHolds || settling || scroll.active
+                || swipe.isCoolingDown(at: frame.time)
                 || appSwitcher.active || zoom.active)
             if hold {
                 pointerAnchor.freeze(at: cursor ?? anchored.clampedToUnit())
@@ -776,6 +791,11 @@ public final class GestureEngine {
                 || scroll.active || crissCross.engaged || grabParked
                 || pointedParked || trainedDwellBlock || !armed,
             at: frame.time, events: &events)
+
+        if let c = cursor {
+            cursorHistory.append((frame.time, c))
+            cursorHistory.removeAll { frame.time - $0.time > 1.0 }
+        }
 
         // 6¾. A still press whose pointer went missing still long-presses.
         if var p = press, !p.announced, frame.time - p.downTime >= config.pressAnnounceDelay,

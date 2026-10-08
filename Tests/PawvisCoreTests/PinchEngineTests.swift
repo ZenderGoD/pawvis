@@ -159,7 +159,7 @@ final class PinchEngineTests: XCTestCase {
         e.compactMap { if case .swipe(let n, let d) = $0 { return "\(n.rawValue)\(d.rawValue)" } else { return nil } }
     }
 
-    func testThreeFingerFlickSwipesAndFreezesCursor() {
+    func testThreeFingerFlickSwipes() {
         arm()
         var e = feed(SyntheticHand.swipePose(.three), frames: 12) // settle
         for i in 1...8 {
@@ -383,5 +383,38 @@ final class PinchEngineTests: XCTestCase {
         }
         XCTAssertTrue(e.contains { if case .scroll = $0 { return true } else { return false } })
         XCTAssertEqual(downs(e), [], "the forming scroll pinch must not right-drag")
+    }
+
+    // MARK: - Open hand moves the cursor (as upstream Pawvis); flicks still swipe
+
+    func testOpenHandMovesTheCursor() {
+        arm()
+        feed(SyntheticHand.swipePose(.four, wrist: Vec2(0.45, 0.7)), frames: 12)
+        var e: [GestureEvent] = []
+        for i in 0..<20 {
+            e += feed(SyntheticHand.swipePose(.four, wrist: Vec2(0.45 + Double(i) * 0.005, 0.7)))
+        }
+        XCTAssertGreaterThan(e.filter { if case .move = $0 { return true } else { return false } }.count, 5,
+                             "an open hand drives the cursor")
+        XCTAssertEqual(swipes(e), [], "an ordinary move is not a flick")
+    }
+
+    func testFlickSwipesAndSnapsTheCursorBack() {
+        arm()
+        let settle = feed(SyntheticHand.swipePose(.four, wrist: Vec2(0.5, 0.7)), frames: 15)
+        let before = lastMove(settle)!
+        var e: [GestureEvent] = []
+        for i in 1...8 {
+            e += feed(SyntheticHand.swipePose(.four, wrist: Vec2(0.5, 0.7 - Double(i) * 0.03)))
+        }
+        XCTAssertEqual(swipes(e), ["4up"])
+        // The flick dragged the cursor; once it fires, the cursor returns.
+        guard let swipeAt = e.firstIndex(where: { if case .swipe = $0 { return true } else { return false } }) else {
+            return XCTFail("no swipe")
+        }
+        let snap = e[swipeAt...].lazy.compactMap { ev -> Vec2? in
+            if case .move(let p) = ev { return p } else { return nil } }.first
+        XCTAssertNotNil(snap)
+        XCTAssertLessThan(snap!.distance(to: before), 0.03, "the cursor snaps back to where the flick began")
     }
 }

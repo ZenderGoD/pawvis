@@ -50,6 +50,14 @@ public struct SwipeDetector: Sendable {
     private var stillSince: TimeInterval?
     private var lastPalm: (time: TimeInterval, point: Vec2)?
     private var poseLostSince: TimeInterval?
+    /// When the flick that last fired began (its first sample), so the
+    /// engine can put the cursor back where it was before the flick.
+    public private(set) var lastFlickStart: TimeInterval?
+
+    /// True during the post-swipe cooldown.
+    public func isCoolingDown(at time: TimeInterval) -> Bool {
+        time < cooldownUntil
+    }
 
     public init(params: Params) {
         self.params = params
@@ -131,6 +139,7 @@ public struct SwipeDetector: Sendable {
         } else {
             return nil
         }
+        lastFlickStart = first.time
         samples.removeAll()
         cooldownUntil = time + params.cooldown
         settled = false
