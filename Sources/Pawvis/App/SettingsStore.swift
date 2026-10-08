@@ -69,6 +69,12 @@ final class SettingsStore: ObservableObject {
             settings.gestures.pointerMode = .absolute
             defaults.set(true, forKey: "CameraControlsMigration.palmPointer")
         }
+        // Four-finger swipe up is off by default now; earlier builds saved it
+        // as Mission Control. Clear it once; a later choice stays put.
+        if !defaults.bool(forKey: "CameraControlsMigration.fourUpOff") {
+            settings.swipes.setAction(nil, fingers: .four, direction: .up)
+            defaults.set(true, forKey: "CameraControlsMigration.fourUpOff")
+        }
     }
 
     private func persist() {

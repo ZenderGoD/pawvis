@@ -10,7 +10,7 @@ final class SwipeSettingsTests: XCTestCase {
         XCTAssertEqual(s.action(fingers: .three, direction: .down)?.kind, .appWindows)
         XCTAssertEqual(s.action(fingers: .four, direction: .left)?.kind, .desktopRight)
         XCTAssertEqual(s.action(fingers: .four, direction: .right)?.kind, .desktopLeft)
-        XCTAssertEqual(s.action(fingers: .four, direction: .up)?.kind, .missionControl)
+        XCTAssertNil(s.action(fingers: .four, direction: .up), "four-finger swipe up is off by default")
         XCTAssertEqual(s.action(fingers: .four, direction: .down)?.kind, .showDesktop)
     }
 
@@ -32,7 +32,7 @@ final class SwipeSettingsTests: XCTestCase {
         var undo = SwipeUndo()
         let s = SwipeSettings()
         let up = undo.resolve(fingers: .four, direction: .up,
-                              mapped: s.action(fingers: .four, direction: .up), at: 0)
+                              mapped: GestureAction(kind: .missionControl), at: 0)
         XCTAssertEqual(up?.kind, .missionControl)
         let down = undo.resolve(fingers: .four, direction: .down,
                                 mapped: s.action(fingers: .four, direction: .down), at: 2)
@@ -42,6 +42,7 @@ final class SwipeSettingsTests: XCTestCase {
         XCTAssertEqual(downAgain?.kind, .showDesktop, "with nothing open, down does its own job")
         let upAfterDesktop = undo.resolve(fingers: .four, direction: .up,
                                           mapped: s.action(fingers: .four, direction: .up), at: 5)
+        // (Four-up is unassigned by default, yet still undoes Show Desktop.)
         XCTAssertEqual(upAfterDesktop?.kind, .showDesktop, "up toggles Show Desktop back")
     }
 

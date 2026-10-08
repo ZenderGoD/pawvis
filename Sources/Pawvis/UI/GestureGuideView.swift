@@ -73,7 +73,7 @@ struct GestureGuideView: View {
             Row(symbol: "arrow.up.and.down.and.arrow.left.and.right", title: "Scroll",
                 detail: "Pinch thumb, index and middle together, then move your hand — any direction."),
             Row(symbol: "hand.raised.fingers.spread.fill", title: "Swipes",
-                detail: "3 fingers (index, middle, ring) or all 4 up, then flick. Defaults: up = Mission Control; 3 left/right = forward/back; 4 left/right = next/previous desktop. Change them in Settings → Mouse."),
+                detail: "With your hand open (or 3 fingers up), make a quick flick. Defaults: 3 up = Mission Control; 4 up = off; 3 left/right = forward/back; 4 left/right = next/previous desktop; the opposite flick closes what the last one opened. Change them in Settings → Mouse."),
             Row(symbol: "rectangle.stack", title: "Switch apps",
                 detail: "Pinch thumb and pinky to open ⌘Tab, move sideways to pick, let go to switch."),
             Row(symbol: "text.magnifyingglass", title: "Look Up",

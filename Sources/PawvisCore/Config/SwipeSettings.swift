@@ -31,8 +31,9 @@ public struct SwipeSettings: Codable, Equatable, Sendable {
         "\(f.rawValue)-\(d.rawValue)"
     }
 
-    private static func defaultAction(_ f: SwipeFingerCount, _ d: SwipeDirection) -> GestureAction {
+    private static func defaultAction(_ f: SwipeFingerCount, _ d: SwipeDirection) -> GestureAction? {
         switch (f, d) {
+        case (.four, .up): return nil // off: raising an open hand kept opening Mission Control
         case (.three, .left): return GestureAction(kind: .browserForward)
         case (.three, .right): return GestureAction(kind: .browserBack)
         case (.four, .left): return GestureAction(kind: .desktopRight)
