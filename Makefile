@@ -1,4 +1,4 @@
-.PHONY: build release test app run icon clean
+.PHONY: build release test app run install icon clean
 
 build:
 	swift build
@@ -14,6 +14,11 @@ app: release
 
 run: app
 	open "build/Camera Controls.app"
+
+install: app
+	-osascript -e 'quit app "Camera Controls"'
+	ditto "build/Camera Controls.app" "/Applications/Camera Controls.app"
+	open "/Applications/Camera Controls.app"
 
 icon:
 	swift scripts/process_claw.swift
