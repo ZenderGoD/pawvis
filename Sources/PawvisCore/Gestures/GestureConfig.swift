@@ -137,6 +137,21 @@ public struct GestureConfig: Codable, Equatable, Sendable {
     /// can still grow into the three-tip scroll pinch without clicking.
     public var pressAnnounceDelay: TimeInterval = 0.30
 
+    // MARK: Swipes
+    /// Hold index+middle+ring (3) or all four fingers (4) up — the cursor
+    /// freezes — and flick the hand to swipe like a trackpad.
+    public var swipeEnabled: Bool = true
+    /// Screen-normalized palm travel inside `swipeWindow` that counts as a flick.
+    public var swipeMinDistance: Double = 0.10
+    public var swipeWindow: TimeInterval = 0.30
+    /// No second swipe for this long, so the hand's return isn't a swipe back.
+    public var swipeCooldown: TimeInterval = 0.6
+
+    public var swipeParams: SwipeDetector.Params {
+        SwipeDetector.Params(minDistance: swipeMinDistance, window: swipeWindow,
+                             cooldown: swipeCooldown)
+    }
+
     // MARK: Dwell click
     /// Click by holding still: with cursor control armed and no button down,
     /// keeping the cursor inside a small radius for `dwellSeconds` emits one
@@ -219,6 +234,7 @@ public struct GestureConfig: Codable, Equatable, Sendable {
         case controlTrigger
         case pinchEngageRatio, pinchReleaseHysteresis, pinchDebounceFrames
         case pinchApproachMargin, pressAnnounceDelay
+        case swipeEnabled, swipeMinDistance, swipeWindow, swipeCooldown
         case rightClickEnabled, rightClickFinger
         case middleClickEnabled, middleClickFinger
         case scrollEnabled, scrollInvert, scrollAxes, scrollGain
@@ -274,6 +290,16 @@ public struct GestureConfig: Codable, Equatable, Sendable {
         }
         if let v = try? c.decodeIfPresent(TimeInterval.self, forKey: .pressAnnounceDelay) {
             pressAnnounceDelay = v.clamped(to: 0...0.6)
+        }
+        if let v = try? c.decodeIfPresent(Bool.self, forKey: .swipeEnabled) { swipeEnabled = v }
+        if let v = try? c.decodeIfPresent(Double.self, forKey: .swipeMinDistance) {
+            swipeMinDistance = v.clamped(to: 0.03...0.4)
+        }
+        if let v = try? c.decodeIfPresent(TimeInterval.self, forKey: .swipeWindow) {
+            swipeWindow = v.clamped(to: 0.1...1.0)
+        }
+        if let v = try? c.decodeIfPresent(TimeInterval.self, forKey: .swipeCooldown) {
+            swipeCooldown = v.clamped(to: 0.1...2.0)
         }
         if let v = try? c.decodeIfPresent(Bool.self, forKey: .rightClickEnabled) { rightClickEnabled = v }
         if let v = try? c.decodeIfPresent(Finger.self, forKey: .rightClickFinger) { rightClickFinger = v }

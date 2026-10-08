@@ -160,4 +160,42 @@ final class PinchEngineTests: XCTestCase {
         feed(SyntheticHand.pinching([.index], gap: 0.1), frames: 11)
         XCTAssertEqual(engine.forceRelease(at: t), [])
     }
+
+    private func swipes(_ e: [GestureEvent]) -> [String] {
+        e.compactMap { if case .swipe(let n, let d) = $0 { return "\(n.rawValue)\(d.rawValue)" } else { return nil } }
+    }
+
+    func testThreeFingerFlickSwipesAndFreezesCursor() {
+        arm()
+        var e = feed(SyntheticHand.swipePose(.three), frames: 3)
+        for i in 1...8 {
+            e += feed(SyntheticHand.swipePose(.three, wrist: Vec2(0.5 - Double(i) * 0.03, 0.7)))
+        }
+        // Camera x shrinking = the user's hand moving right (mirrored view).
+        XCTAssertEqual(swipes(e), ["3right"])
+        XCTAssertEqual(downs(e), [])
+    }
+
+    func testFourFingerFlickUp() {
+        arm()
+        var e = feed(SyntheticHand.swipePose(.four), frames: 3)
+        for i in 1...8 {
+            e += feed(SyntheticHand.swipePose(.four, wrist: Vec2(0.5, 0.7 - Double(i) * 0.03)))
+        }
+        XCTAssertEqual(swipes(e), ["4up"])
+    }
+
+    func testCrissCrossWaveDoesNotSwipe() {
+        // Two splayed open hands trading sides: the tracking-off wave, never swipes.
+        var e: [GestureEvent] = []
+        for i in 0..<30 {
+            let x = 0.3 + 0.4 * Double(i % 15) / 14
+            t += 1.0 / 30
+            e += engine.process(HandFrame(time: t, hands: [
+                SyntheticHand.openSplayed(wrist: Vec2(x, 0.7), chirality: .right),
+                SyntheticHand.openSplayed(wrist: Vec2(1 - x, 0.7), chirality: .left),
+            ])).events
+        }
+        XCTAssertEqual(swipes(e), [])
+    }
 }

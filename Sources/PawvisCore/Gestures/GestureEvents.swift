@@ -4,6 +4,11 @@ public enum MouseButton: String, Codable, Equatable, Sendable {
     case left, right, middle
 }
 
+/// Which way the hand moved for a swipe, in screen terms.
+public enum SwipeDirection: String, Codable, CaseIterable, Sendable {
+    case left, right, up, down
+}
+
 /// Discrete output of the gesture engine, consumed by the app's mouse
 /// controller. All positions are screen-normalized ([0,1], top-left origin).
 ///
@@ -35,6 +40,9 @@ public enum GestureEvent: Equatable, Sendable {
     /// A user-trained gesture matched (one-shot), by its stored id. Same
     /// contract as `customGesture`: the controller maps it to its action.
     case trainedGesture(UUID)
+    /// A 3- or 4-finger flick finished (one-shot). The app maps it to the
+    /// action assigned to that slot.
+    case swipe(SwipeFingerCount, SwipeDirection)
 }
 
 /// Per-hand overlay data: small dots for every detected fingertip.

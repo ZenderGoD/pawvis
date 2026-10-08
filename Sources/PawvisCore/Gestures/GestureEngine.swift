@@ -57,6 +57,8 @@ public final class GestureEngine {
                 // measure its first delta against a stale anchor.
                 scroll = ScrollState()
             }
+            swipe.params = config.swipeParams
+            if !config.swipeEnabled { swipe.reset() }
             if config.dwellClickEnabled != oldValue.dwellClickEnabled {
                 // Off mid-dwell: the timer dies with the switch. On: a fresh
                 // settle starts it from zero.
@@ -130,6 +132,7 @@ public final class GestureEngine {
                       HandSlot(id: 1, params: config.smoothing)]
         self.effectiveInteractionBox = config.interactionBox
         self.armed = config.controlTrigger == .anyHand
+        self.swipe.params = config.swipeParams // didSet doesn't run in init
     }
 
     // MARK: - Internal state
@@ -309,6 +312,7 @@ public final class GestureEngine {
     private var middleButton = ButtonState()
     private var scroll = ScrollState()
     private var pointerAnchor = PointerAnchor()
+    private var swipe = SwipeDetector(params: GestureConfig.default.swipeParams)
     private var dwell = DwellState()
     private var crissCross = CrissCrossState()
     /// EMA of the primary hand's raw camera-space scale; nil until a hand is
@@ -350,6 +354,7 @@ public final class GestureEngine {
         _ = forceRelease(at: 0)
         scroll = ScrollState()
         pointerAnchor.reset()
+        swipe.reset()
         dwell = DwellState()
         crissCross = CrissCrossState()
         customDetector.reset()
@@ -437,6 +442,18 @@ public final class GestureEngine {
         // step because an active scroll parks the cursor.
         updateScroll(features)
 
+        // 4a. Swipes: a 3/4-finger pose freezes the cursor; a flick fires.
+        // Never during a press, a scroll or the two-hand criss-cross wave
+        // (whose splayed hands are exactly the 4-finger pose).
+        let swipePose: SwipeFingerCount? = (config.swipeEnabled && armed && press == nil
+            && !scroll.active && !crissCross.engaged && tracked.count == 1)
+            ? features?.swipeFingerCount() : nil
+        if let fired = swipe.update(pose: swipePose,
+                                    palm: features?.pointerPoint(.palmCenter),
+                                    at: frame.time) {
+            events.append(.swipe(fired.0, fired.1))
+        }
+
         // 4½. The criss-cross tracking-off wave watches every tracked hand,
         // armed or not — stopping tracking must not require cursor control.
         // The park flag is sampled *before* the update so the frame that
@@ -462,7 +479,7 @@ public final class GestureEngine {
             // Closing a pinch moves the fingertip: hold the cursor while any
             // pinch is forming (and while scrolling), then hand it back
             // without a jump. A press manages its own pinning (tap window).
-            let hold = press == nil && (pinchApproaching(features) || scroll.active)
+            let hold = press == nil && (pinchApproaching(features) || scroll.active || swipe.isEngaged)
             if hold {
                 pointerAnchor.freeze(at: cursor ?? pointer.clampedToUnit())
             } else {
@@ -581,7 +598,7 @@ public final class GestureEngine {
                          blocked: rightHeld || middleHeld || scroll.active
                              || crissCross.engaged || sweeping || pointedParked
                              || trainedDwellBlock
-                             || pinchCrowded(by: .middle, features)
+                             || pinchCrowded(by: .middle, features) || swipe.isEngaged
                              || fingerCurled(.index, features),
                          at: frame.time, events: &events)
             let leftHeld = isHeld(.left)
@@ -591,7 +608,7 @@ public final class GestureEngine {
                          blocked: leftHeld || middleHeld || scroll.active
                              || crissCross.engaged
                              || sweeping || pointedParked || trainedDwellBlock
-                             || pinchCrowded(by: .index, features)
+                             || pinchCrowded(by: .index, features) || swipe.isEngaged
                              || fingerCurled(.middle, features),
                          at: frame.time, events: &events)
             updateButton(.middle, state: &middleButton, ratio: middleRatio(features),

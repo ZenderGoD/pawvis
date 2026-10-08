@@ -68,7 +68,7 @@ final class MouseController {
                      clickCount: clickCount)
             case .scroll(let deltaX, let deltaY):
                 postScroll(deltaX: deltaX, deltaY: deltaY)
-            case .disableTracking, .customGesture, .trainedGesture:
+            case .disableTracking, .customGesture, .trainedGesture, .swipe:
                 // Not mouse events — PawvisController intercepts them before
                 // apply. One that slips through is a no-op.
                 break

@@ -82,7 +82,9 @@ final class CustomGestureEngineTests: XCTestCase {
         var released: [GestureEvent] = []
         for _ in 0..<6 {
             wrist = wrist + Vec2(0.02, 0)
-            released += engine.process(HandFrame(time: t, hands: [SyntheticHand.openRelaxed(wrist: wrist)])).events
+            // Pointing, not open: an open hand is the 4-finger swipe pose,
+            // which freezes the cursor by design.
+            released += engine.process(HandFrame(time: t, hands: [SyntheticHand.pointing(wrist: wrist)])).events
             t += 1.0 / 30
         }
         XCTAssertFalse(moves(released).isEmpty, "release must unpark the cursor")
@@ -187,7 +189,7 @@ final class CustomGestureEngineTests: XCTestCase {
         var wrist = Vec2(0.5, 0.7)
         for _ in 0..<10 {
             wrist = wrist + Vec2(0.02, 0)
-            events += engine.process(HandFrame(time: t, hands: [SyntheticHand.openRelaxed(wrist: wrist)])).events
+            events += engine.process(HandFrame(time: t, hands: [SyntheticHand.pointing(wrist: wrist)])).events
             t += 1.0 / 30
         }
         XCTAssertFalse(moves(events).isEmpty, "an upright hand takes the cursor back")
