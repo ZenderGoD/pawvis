@@ -81,4 +81,30 @@ extension HandFeatures {
     public func isClosedFist() -> Bool {
         Finger.allCases.allSatisfy { isClosed($0) }
     }
+
+    /// Upstream's scroll pose — index and pinky up, middle and ring folded
+    /// down — with "folded" also meaning folded by reach: a finger curled
+    /// toward a webcam above the screen reads straight by joint angle.
+    ///
+    /// Index and pinky must be *up* (reach and angle): a pinky curled toward
+    /// the camera reads straight by angle, which would turn a plain pointing
+    /// hand into the scroll pose. And the thumb must be off the pinky: a
+    /// thumb–pinky pinch (the app switcher) has the same finger shape.
+    public func isScrollPoseFolded() -> Bool {
+        isUp(.index) == true && isUp(.little) == true
+            && isClosed(.middle) && isClosed(.ring)
+            && (pinchRatio(to: .little) ?? 0) > Self.scrollThumbClearance
+    }
+
+    public static let scrollThumbClearance = 0.30
+
+    /// The loosened hold check, as upstream's `isScrollPoseHeld`: the folded
+    /// fingers may relax into the neutral band without ending the scroll.
+    public func isScrollPoseFoldedHeld() -> Bool {
+        // The thumb landing on the pinky ends it: that's the app switcher.
+        (pinchRatio(to: .little) ?? 1) > Self.scrollThumbClearance
+            && isUp(.index) == true && isUp(.little) == true
+            && (isExtended(.middle) != true || isFolded(.middle) == true)
+            && (isExtended(.ring) != true || isFolded(.ring) == true)
+    }
 }

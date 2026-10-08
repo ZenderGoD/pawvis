@@ -392,7 +392,7 @@ private struct TrackingSettingsTab: View {
     private var triggerCaption: String {
         switch store.settings.gestures.controlTrigger {
         case .pointer:
-            return "Raise your index finger to take the cursor; make a fist for a moment — or take your hand out of view — to let go. A click or drag in progress never lets go, and the claw dims while control is parked."
+            return "Your hands are tracked whenever tracking is on, but the cursor only follows after you show an open hand — all four fingers up, thumb free. Close your hand into a fist for a moment — or take it out of view — to park the cursor again. A click or drag in progress never lets go, and the claw dims while control is parked."
         case .anyHand:
             return "Any hand the camera sees moves the cursor immediately — no trigger gesture."
         case .gesturesOnly:
@@ -453,7 +453,7 @@ private struct MouseSettingsTab: View {
 
             SettingToggle(
                 title: "Scroll gesture",
-                caption: "Pinch thumb, index and middle fingertips together and move your hand to scroll — up/down and sideways. The cursor parks while you scroll.",
+                caption: "Fold your middle and ring fingers in — index and pinky stay up — then move your hand to scroll, up/down and sideways. The cursor parks while the pose is held.",
                 isOn: $store.settings.gestures.scrollEnabled)
 
             SettingToggle(

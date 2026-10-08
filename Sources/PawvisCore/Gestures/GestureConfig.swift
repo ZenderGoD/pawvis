@@ -4,9 +4,11 @@ import Foundation
 /// always runs while enabled — this gates only whether the hand may move the
 /// cursor and click.
 public enum ControlTrigger: String, Codable, CaseIterable, Sendable {
-    /// Raise your index finger to take control; close the hand into a fist
-    /// for a moment to let go. Keeps a hand that is merely visible (resting,
-    /// typing) from dragging the cursor around. Default.
+    /// Show an open hand to take control; curl three or more fingers (a
+    /// fist, or just pointing) for a moment to let go — upstream's open-hand
+    /// trigger. Keeps a hand that is merely visible (resting, typing) from
+    /// dragging the cursor around. Default. (Raw value kept from interim
+    /// builds.)
     case pointer
     /// Any tracked hand controls the cursor immediately (the original
     /// behavior).
@@ -18,7 +20,7 @@ public enum ControlTrigger: String, Codable, CaseIterable, Sendable {
 
     public var displayName: String {
         switch self {
-        case .pointer: return "Index finger up"
+        case .pointer: return "Open hand"
         case .anyHand: return "Any detected hand"
         case .gesturesOnly: return "Never — custom gestures only"
         }
@@ -178,6 +180,9 @@ public struct GestureConfig: Codable, Equatable, Sendable {
     /// 0 (off) with the palm pointer and dip click, as upstream: neither a
     /// dip nor a pinch moves the palm, so there is no spring-back to hide.
     public var releaseSettle: TimeInterval = 0
+    /// No click may begin this soon after control is taken: the fingers are
+    /// still unfolding as the hand opens (stray clicks measured there).
+    public var armSettle: TimeInterval = 0.3
 
     /// How long a pinch press waits before its mouse-down is posted, unless
     /// it is released (a click) or dragged first. The window in which a pinch

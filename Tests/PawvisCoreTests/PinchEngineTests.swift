@@ -21,7 +21,7 @@ final class PinchEngineTests: XCTestCase {
         return out
     }
 
-    private func arm() { feed(SyntheticHand.pointing(), frames: 6) }
+    private func arm() { feed(SyntheticHand.openRelaxed(), frames: 6) } // upstream: an open hand takes control
 
     private func downs(_ e: [GestureEvent]) -> [MouseButton] {
         e.compactMap { if case .buttonDown(let b, _, _) = $0 { return b } else { return nil } }
@@ -42,46 +42,17 @@ final class PinchEngineTests: XCTestCase {
         XCTAssertEqual(c.engageRatio, c.pinchEngageRatio)
     }
 
-    func testFistDoesNotArmPointingDoes() {
-        XCTAssertNil(lastMove(feed(SyntheticHand.fist(), frames: 10)))
-        let e = feed(SyntheticHand.pointing(), frames: 6)
-        XCTAssertNotNil(lastMove(e))
-    }
 
 
 
 
-    func testThreeTipScrollFromPointingDoesNotClick() {
-        arm()
-        // Index closes first (the realistic order), middle joins 2 frames later.
-        var e = feed(SyntheticHand.pinching([.index], gap: 0.04), frames: 3)
-        e += feed(SyntheticHand.pinching([.index, .middle], gap: 0.04), frames: 12)
-        // Move the pinched hand up: scrolls.
-        for i in 1...6 {
-            e += feed(SyntheticHand.pinching([.index, .middle], gap: 0.04,
-                                             wrist: Vec2(0.5, 0.7 - Double(i) * 0.02)))
-        }
-        e += feed(SyntheticHand.pointing(wrist: Vec2(0.5, 0.58)), frames: 12)
-        XCTAssertEqual(downs(e), [], "forming the scroll pinch must not click")
-        XCTAssertTrue(e.contains { if case .scroll = $0 { return true } else { return false } })
-    }
 
-    func testScrollIsTwoAxis() {
-        arm()
-        var e = feed(SyntheticHand.pinching([.index, .middle], gap: 0.04), frames: 12)
-        for i in 1...6 {
-            e += feed(SyntheticHand.pinching([.index, .middle], gap: 0.04,
-                                             wrist: Vec2(0.5 + Double(i) * 0.02, 0.7)))
-        }
-        let dx = e.reduce(0.0) { if case .scroll(let x, _) = $1 { return $0 + x } else { return $0 } }
-        XCTAssertNotEqual(dx, 0)
-    }
 
     func testCursorFollowsIndexTip() {
         // Camera space is mirrored onto the screen: wrist right → cursor left.
         arm()
-        let a = lastMove(feed(SyntheticHand.pointing(wrist: Vec2(0.4, 0.7)), frames: 15))!
-        let b = lastMove(feed(SyntheticHand.pointing(wrist: Vec2(0.6, 0.7)), frames: 15))!
+        let a = lastMove(feed(SyntheticHand.openRelaxed(wrist: Vec2(0.4, 0.7)), frames: 15))!
+        let b = lastMove(feed(SyntheticHand.openRelaxed(wrist: Vec2(0.6, 0.7)), frames: 15))!
         XCTAssertLessThan(b.x, a.x)
     }
 
@@ -191,19 +162,6 @@ final class PinchEngineTests: XCTestCase {
         XCTAssertEqual(downs(e), [])
     }
 
-    func testFiveTipGatherIsAGrabNotAScroll() {
-        arm()
-        var e: [GestureEvent] = []
-        for i in 0..<30 {
-            let frame = feed(SyntheticHand.gatheredForward(wrist: Vec2(0.5, 0.7 - Double(i) * 0.01)))
-            // Index and middle reach the thumb a few frames before ring and
-            // pinky; once all five have gathered, nothing may scroll.
-            if i >= 15 { e += frame }
-        }
-        XCTAssertFalse(e.contains { if case .scroll = $0 { return true } else { return false } },
-                       "all five tips bunched is the grab gesture, not the three-tip scroll")
-        XCTAssertEqual(downs(e), [], "…and not a click either")
-    }
 
     func testDisablingTheSwitcherMidHoldReleasesCommand() {
         arm()
@@ -254,41 +212,11 @@ final class PinchEngineTests: XCTestCase {
         return hand
     }
 
-    func testThumbRestingBesideIndexDoesNotFreezeTheCursorForever() {
-        feed(pointingThumbBesideIndex(wrist: Vec2(0.5, 0.7)), frames: 20)
-        var late: [GestureEvent] = []
-        for i in 0..<30 {
-            let e = feed(pointingThumbBesideIndex(wrist: Vec2(0.5 + Double(i) * 0.008, 0.7)))
-            if i >= 15 { late += e }
-        }
-        XCTAssertNotNil(lastMove(late), "a pinch that never closes stops holding the cursor")
-        XCTAssertEqual(downs(late), [])
-    }
 
     // MARK: - Real-webcam geometry (from the recorded session)
 
-    func testWebcamPointingHandMovesTheCursorAndNeverSwipes() {
-        feed(SyntheticHand.pointingAsSeenByWebcam(), frames: 8)
-        var e: [GestureEvent] = []
-        for i in 0..<20 {
-            e += feed(SyntheticHand.pointingAsSeenByWebcam(wrist: Vec2(0.4 + Double(i) * 0.01, 0.7)))
-        }
-        XCTAssertNotNil(lastMove(e), "the pointing hand drives the cursor")
-        XCTAssertEqual(swipes(e), [], "curled-toward-camera fingers are not 'up'")
-        XCTAssertEqual(downs(e), [], "a thumb resting on the curled middle finger is not a click")
-    }
 
 
-    func testWebcamThreeTipScrollWithRingAndPinkyCurledNearTheThumb() {
-        feed(SyntheticHand.pointingAsSeenByWebcam(), frames: 8)
-        var e = feed(SyntheticHand.pinchingAsSeenByWebcam([.index, .middle], gap: 0.05), frames: 12)
-        for i in 1...8 {
-            e += feed(SyntheticHand.pinchingAsSeenByWebcam([.index, .middle], gap: 0.05,
-                                                           wrist: Vec2(0.5, 0.7 - Double(i) * 0.02)))
-        }
-        XCTAssertTrue(e.contains { if case .scroll = $0 { return true } else { return false } })
-        XCTAssertEqual(downs(e), [])
-    }
 
     func testThumbTouchingTheDeeplyFoldedMiddleFingerIsNotARightClick() {
         // Measured: while pointing, the thumb tip often sits right on the
@@ -299,25 +227,6 @@ final class PinchEngineTests: XCTestCase {
         XCTAssertEqual(downs(e), [], "a thumb resting on a folded finger is not a pinch")
     }
 
-    func testMiddleFirstThenIndexWhileMovingScrollsInsteadOfRightDragging() {
-        // Measured: middle closes first, the hand starts moving, and the index
-        // joins ~0.3–0.5 s later.
-        arm()
-        var e = feed(SyntheticHand.pinching([.middle], gap: 0.04), frames: 10)
-        // Index approaching (thumb→index ≈0.3) while the hand already moves up.
-        for i in 1...6 {
-            var hand = SyntheticHand.pinching([.middle], gap: 0.04, wrist: Vec2(0.5, 0.7 - Double(i) * 0.015))
-            let thumb = hand[.thumbTip]!
-            hand.setPoint(thumb + Vec2(0.0, -0.30) * 0.15, for: .indexTip)
-            e += feed(hand)
-        }
-        for i in 7...20 {
-            e += feed(SyntheticHand.pinching([.index, .middle], gap: 0.04,
-                                             wrist: Vec2(0.5, 0.7 - Double(i) * 0.015)))
-        }
-        XCTAssertTrue(e.contains { if case .scroll = $0 { return true } else { return false } })
-        XCTAssertEqual(downs(e), [], "the forming scroll pinch must not right-drag")
-    }
 
     // MARK: - Open hand moves the cursor (as upstream Pawvis); flicks still swipe
 
@@ -362,18 +271,9 @@ final class PinchEngineTests: XCTestCase {
         XCTAssertEqual(switcher(e), [])
     }
 
-    func testFingersSweepingPastTheThumbWhileOpeningDoNotScroll() {
-        // Raising an open hand: index and middle tips pass the thumb while
-        // ring and pinky are already up — not the three-tip scroll pinch.
-        arm()
-        var e: [GestureEvent] = []
-        for i in 0..<14 {
-            var hand = SyntheticHand.swipePose(.four, wrist: Vec2(0.5, 0.7 - Double(i) * 0.01))
-            let thumb = hand[.thumbTip]!
-            hand.setPoint(thumb + Vec2(0.03, 0) * 0.15, for: .indexTip)
-            hand.setPoint(thumb + Vec2(0.05, 0) * 0.15, for: .middleTip)
-            e += feed(hand)
-        }
-        XCTAssertFalse(e.contains { if case .scroll = $0 { return true } else { return false } })
+
+    func testFistDoesNotTakeControlAnOpenHandDoes() {
+        XCTAssertNil(lastMove(feed(SyntheticHand.fist(), frames: 10)))
+        XCTAssertNotNil(lastMove(feed(SyntheticHand.openRelaxed(), frames: 15)))
     }
 }

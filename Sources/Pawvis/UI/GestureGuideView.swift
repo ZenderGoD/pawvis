@@ -65,13 +65,13 @@ struct GestureGuideView: View {
     private var pointingRows: [Row] {
         [
             Row(symbol: "hand.point.up.left.fill", title: "Point",
-                detail: "Raise your index finger. The cursor follows your palm. Make a fist to let go."),
+                detail: "Show an open hand. The cursor follows your palm. Make a fist to let go."),
             Row(symbol: "hand.point.up.left.fill", title: "Click and drag",
                 detail: "Hand open, dip your index finger like tapping a mouse button. Twice = double-click; hold the dip and move = drag."),
             Row(symbol: "hand.raised.fingers.spread", title: "Right-click",
                 detail: "Hand open, dip your pinky."),
             Row(symbol: "arrow.up.and.down.and.arrow.left.and.right", title: "Scroll",
-                detail: "Pinch thumb, index and middle together, then move your hand — any direction."),
+                detail: "Fold your middle and ring fingers in (index and pinky stay up), then move your hand — any direction."),
             Row(symbol: "hand.raised.fingers.spread.fill", title: "Swipes",
                 detail: "With your hand open, make a quick flick. Defaults: left/right = next/previous desktop; down = Show Desktop (flick up to bring windows back); up = off. Change them in Settings → Mouse."),
             Row(symbol: "rectangle.stack", title: "Switch apps",

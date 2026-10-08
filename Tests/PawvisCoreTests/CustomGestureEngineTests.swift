@@ -18,6 +18,7 @@ final class CustomGestureEngineTests: XCTestCase {
         // These suites jump the open hand around; swipes (flicks of the open
         // hand) have their own tests.
         config.swipeEnabled = false
+        config.armSettle = 0 // upstream's timing: taps right after arming
         engine = GestureEngine(config: config)
     }
 

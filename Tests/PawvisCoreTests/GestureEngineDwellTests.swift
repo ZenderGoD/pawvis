@@ -206,7 +206,7 @@ final class GestureEngineDwellTests: XCTestCase {
     func testDwellNeverFiresWhileScrolling() {
         feedFrames([SyntheticHand.openRelaxed()], from: 0, count: 3)
         // The pose engages and holds perfectly still: a parked scroll, not a dwell.
-        let scrolling = feedFrames([SyntheticHand.pinching([.index, .middle], gap: 0.1)], from: 0.1, count: 60) // 2 s
+        let scrolling = feedFrames([SyntheticHand.scrollPose()], from: 0.1, count: 60) // 2 s
         XCTAssertTrue(downs(scrolling).isEmpty, "a still scroll pose must never click")
 
         // Reopening restarts the clock from zero at the parked spot.

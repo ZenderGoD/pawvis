@@ -19,6 +19,7 @@ final class GestureEngineTests: XCTestCase {
         // These suites jump the open hand around; swipes (flicks of the open
         // hand) have their own tests.
         config.swipeEnabled = false
+        config.armSettle = 0 // upstream's timing: taps right after arming
         return config
     }
 
@@ -1165,18 +1166,18 @@ final class GestureEngineTests: XCTestCase {
         feedFrames([SyntheticHand.openRelaxed()], from: 0, count: 3)
 
         // Two posed frames clear the engage debounce; stationary = no deltas.
-        let engaging = feedFrames([SyntheticHand.pinching([.index, .middle], gap: 0.1)], from: 0.1, count: 3)
+        let engaging = feedFrames([SyntheticHand.scrollPose()], from: 0.1, count: 3)
         XCTAssertTrue(scrolls(engaging).isEmpty, "a stationary pose scrolls nothing")
         XCTAssertTrue(downs(engaging).isEmpty && rightDowns(engaging).isEmpty,
                       "the pose is neither click's shape")
-        let (_, overlay) = feed([SyntheticHand.pinching([.index, .middle], gap: 0.1)], at: 0.2)
+        let (_, overlay) = feed([SyntheticHand.scrollPose()], at: 0.2)
         XCTAssertTrue(overlay.isScrolling)
 
         // Hand up → positive (scroll-up) deltas that sum to the travel.
         var upDeltas: [Double] = []
         for i in 1...5 {
             upDeltas += scrolls(feed(
-                [SyntheticHand.pinching([.index, .middle], gap: 0.1, wrist: Vec2(0.5, 0.7 - Double(i) * 0.02))],
+                [SyntheticHand.scrollPose(wrist: Vec2(0.5, 0.7 - Double(i) * 0.02))],
                 at: 0.25 + Double(i) / 30).events)
         }
         XCTAssertEqual(upDeltas.count, 5)
@@ -1187,7 +1188,7 @@ final class GestureEngineTests: XCTestCase {
         var downDeltas: [Double] = []
         for i in 1...5 {
             downDeltas += scrolls(feed(
-                [SyntheticHand.pinching([.index, .middle], gap: 0.1, wrist: Vec2(0.5, 0.6 + Double(i) * 0.02))],
+                [SyntheticHand.scrollPose(wrist: Vec2(0.5, 0.6 + Double(i) * 0.02))],
                 at: 0.5 + Double(i) / 30).events)
         }
         XCTAssertTrue(downDeltas.allSatisfy { $0 < 0 }, "hand down = scroll down")
@@ -1199,12 +1200,12 @@ final class GestureEngineTests: XCTestCase {
         config.scrollInvert = true
         engine = GestureEngine(config: config)
         feedFrames([SyntheticHand.openRelaxed()], from: 0, count: 3)
-        feedFrames([SyntheticHand.pinching([.index, .middle], gap: 0.1)], from: 0.1, count: 3)
+        feedFrames([SyntheticHand.scrollPose()], from: 0.1, count: 3)
 
         var deltas: [Double] = []
         for i in 1...4 {
             deltas += scrolls(feed(
-                [SyntheticHand.pinching([.index, .middle], gap: 0.1, wrist: Vec2(0.5, 0.7 - Double(i) * 0.02))],
+                [SyntheticHand.scrollPose(wrist: Vec2(0.5, 0.7 - Double(i) * 0.02))],
                 at: 0.25 + Double(i) / 30).events)
         }
         XCTAssertEqual(deltas.count, 4)
@@ -1219,24 +1220,23 @@ final class GestureEngineTests: XCTestCase {
 
         var events: [GestureEvent] = []
         for i in 0..<8 {
-            events += feed([SyntheticHand.pinching([.index, .middle], gap: 0.1, wrist: Vec2(0.5, 0.7 - Double(i) * 0.02))],
+            events += feed([SyntheticHand.scrollPose(wrist: Vec2(0.5, 0.7 - Double(i) * 0.02))],
                            at: 0.1 + Double(i) / 30).events
         }
         XCTAssertTrue(scrolls(events).isEmpty)
-        XCTAssertTrue(moves(events).isEmpty,
-                      "disabled, a three-tip pinch is still a closed pinch — the cursor holds")
+        XCTAssertFalse(moves(events).isEmpty, "disabled, the pose is just a hand — the cursor follows")
         XCTAssertTrue(downs(events).isEmpty && rightDowns(events).isEmpty)
     }
 
     func testCursorParksWhileScrollingAndResumesAfter() {
         feedFrames([SyntheticHand.openRelaxed()], from: 0, count: 3)
         let parkedAt = feed([SyntheticHand.openRelaxed()], at: 0.1).overlay.cursor!
-        feedFrames([SyntheticHand.pinching([.index, .middle], gap: 0.1)], from: 0.13, count: 3)
+        feedFrames([SyntheticHand.scrollPose()], from: 0.13, count: 3)
 
         var events: [GestureEvent] = []
         var lastOverlay = OverlayState()
         for i in 1...5 {
-            let (e, o) = feed([SyntheticHand.pinching([.index, .middle], gap: 0.1, wrist: Vec2(0.5, 0.7 - Double(i) * 0.03))],
+            let (e, o) = feed([SyntheticHand.scrollPose(wrist: Vec2(0.5, 0.7 - Double(i) * 0.03))],
                               at: 0.25 + Double(i) / 30)
             events += e
             lastOverlay = o
@@ -1259,15 +1259,15 @@ final class GestureEngineTests: XCTestCase {
 
     func testScrollJitterDeadbandAccumulates() {
         feedFrames([SyntheticHand.openRelaxed()], from: 0, count: 3)
-        feedFrames([SyntheticHand.pinching([.index, .middle], gap: 0.1)], from: 0.1, count: 3)
+        feedFrames([SyntheticHand.scrollPose()], from: 0.1, count: 3)
 
         // 0.003 of shimmer: below the deadband, nothing.
-        let tiny = feed([SyntheticHand.pinching([.index, .middle], gap: 0.1, wrist: Vec2(0.5, 0.697))], at: 0.2).events
+        let tiny = feed([SyntheticHand.scrollPose(wrist: Vec2(0.5, 0.697))], at: 0.2).events
         XCTAssertTrue(scrolls(tiny).isEmpty, "sub-deadband wobble must not scroll")
 
         // Another 0.003 in the same direction: slow travel accumulates
         // against the unmoved anchor and comes through whole.
-        let accumulated = feed([SyntheticHand.pinching([.index, .middle], gap: 0.1, wrist: Vec2(0.5, 0.694))], at: 0.233).events
+        let accumulated = feed([SyntheticHand.scrollPose(wrist: Vec2(0.5, 0.694))], at: 0.233).events
         XCTAssertEqual(scrolls(accumulated).count, 1)
         XCTAssertEqual(scrolls(accumulated)[0], 0.006, accuracy: 1e-6)
     }
@@ -1281,7 +1281,7 @@ final class GestureEngineTests: XCTestCase {
         var sawUp = false
         var all: [GestureEvent] = []
         for i in 0..<8 {
-            let e = feed([SyntheticHand.pinching([.index, .middle], gap: 0.1, wrist: Vec2(0.5, 0.7 - Double(i) * 0.02))],
+            let e = feed([SyntheticHand.scrollPose(wrist: Vec2(0.5, 0.7 - Double(i) * 0.02))],
                          at: 0.25 + Double(i) / 30).events
             if !sawUp {
                 XCTAssertTrue(scrolls(e).isEmpty, "no scroll before the button lets go")
@@ -1295,7 +1295,7 @@ final class GestureEngineTests: XCTestCase {
 
     func testReleasingScrollRestoresClicking() {
         feedFrames([SyntheticHand.openRelaxed()], from: 0, count: 3)
-        feedFrames([SyntheticHand.pinching([.index, .middle], gap: 0.1)], from: 0.1, count: 4)
+        feedFrames([SyntheticHand.scrollPose()], from: 0.1, count: 4)
         feedFrames([SyntheticHand.openRelaxed()], from: 0.25, count: 3)
         XCTAssertEqual(downs(tapClick(from: 0.4)).map(\.1), [1],
                        "clicking works normally the moment the pose lets go")
@@ -1303,19 +1303,19 @@ final class GestureEngineTests: XCTestCase {
 
     func testTrackingLossResetsScroll() {
         feedFrames([SyntheticHand.openRelaxed()], from: 0, count: 3)
-        feedFrames([SyntheticHand.pinching([.index, .middle], gap: 0.1)], from: 0.1, count: 3)
+        feedFrames([SyntheticHand.scrollPose()], from: 0.1, count: 3)
 
         feed([], at: 0.6) // past the grace: the hand is really gone
 
         // The hand returns somewhere else entirely: the pose has to re-engage,
         // and the fresh anchor means no jump-sized delta.
-        let returning = feedFrames([SyntheticHand.pinching([.index, .middle], gap: 0.1, wrist: Vec2(0.5, 0.3))],
+        let returning = feedFrames([SyntheticHand.scrollPose(wrist: Vec2(0.5, 0.3))],
                                    from: 0.7, count: 4)
         XCTAssertTrue(scrolls(returning).isEmpty,
                       "re-engaging re-anchors — the position jump must not scroll")
         var deltas: [Double] = []
         for i in 1...3 {
-            deltas += scrolls(feed([SyntheticHand.pinching([.index, .middle], gap: 0.1, wrist: Vec2(0.5, 0.3 - Double(i) * 0.02))],
+            deltas += scrolls(feed([SyntheticHand.scrollPose(wrist: Vec2(0.5, 0.3 - Double(i) * 0.02))],
                                    at: 0.85 + Double(i) / 30).events)
         }
         XCTAssertEqual(deltas.count, 3, "…and scrolling resumes from the new anchor")
@@ -1323,13 +1323,13 @@ final class GestureEngineTests: XCTestCase {
 
     func testDisablingScrollMidScrollStops() {
         feedFrames([SyntheticHand.openRelaxed()], from: 0, count: 3)
-        feedFrames([SyntheticHand.pinching([.index, .middle], gap: 0.1)], from: 0.1, count: 3)
+        feedFrames([SyntheticHand.scrollPose()], from: 0.1, count: 3)
 
         engine.config.scrollEnabled = false
 
         var events: [GestureEvent] = []
         for i in 1...4 {
-            events += feed([SyntheticHand.pinching([.index, .middle], gap: 0.1, wrist: Vec2(0.5, 0.7 - Double(i) * 0.02))],
+            events += feed([SyntheticHand.scrollPose(wrist: Vec2(0.5, 0.7 - Double(i) * 0.02))],
                            at: 0.25 + Double(i) / 30).events
         }
         XCTAssertTrue(scrolls(events).isEmpty, "the switch stops an in-flight scroll at once")
@@ -1353,11 +1353,11 @@ final class GestureEngineTests: XCTestCase {
         // testConfig keeps the default axes: vertical only.
         engine.config.scrollAxes = .vertical // the default is both now
         feedFrames([SyntheticHand.openRelaxed()], from: 0, count: 3)
-        feedFrames([SyntheticHand.pinching([.index, .middle], gap: 0.1)], from: 0.1, count: 3)
+        feedFrames([SyntheticHand.scrollPose()], from: 0.1, count: 3)
 
         var events: [GestureEvent] = []
         for i in 1...5 {
-            events += feed([SyntheticHand.pinching([.index, .middle], gap: 0.1, wrist: Vec2(0.5 + Double(i) * 0.02, 0.7))],
+            events += feed([SyntheticHand.scrollPose(wrist: Vec2(0.5 + Double(i) * 0.02, 0.7))],
                            at: 0.25 + Double(i) / 30).events
         }
         XCTAssertTrue(scrolls(events).isEmpty,
@@ -1368,13 +1368,13 @@ final class GestureEngineTests: XCTestCase {
     func testHorizontalScrollFollowsTheHandBothWays() {
         useHorizontalScroll()
         feedFrames([SyntheticHand.openRelaxed()], from: 0, count: 3)
-        feedFrames([SyntheticHand.pinching([.index, .middle], gap: 0.1)], from: 0.1, count: 3)
+        feedFrames([SyntheticHand.scrollPose()], from: 0.1, count: 3)
 
         // Hand left (x shrinking) → positive (scroll-left, axis-2) deltas
         // that sum to the travel; the untouched vertical axis stays quiet.
         var leftward: [GestureEvent] = []
         for i in 1...5 {
-            leftward += feed([SyntheticHand.pinching([.index, .middle], gap: 0.1, wrist: Vec2(0.5 - Double(i) * 0.02, 0.7))],
+            leftward += feed([SyntheticHand.scrollPose(wrist: Vec2(0.5 - Double(i) * 0.02, 0.7))],
                              at: 0.25 + Double(i) / 30).events
         }
         let leftDeltas = scrollXs(leftward)
@@ -1388,7 +1388,7 @@ final class GestureEngineTests: XCTestCase {
         var rightDeltas: [Double] = []
         for i in 1...5 {
             rightDeltas += scrollXs(feed(
-                [SyntheticHand.pinching([.index, .middle], gap: 0.1, wrist: Vec2(0.4 + Double(i) * 0.02, 0.7))],
+                [SyntheticHand.scrollPose(wrist: Vec2(0.4 + Double(i) * 0.02, 0.7))],
                 at: 0.5 + Double(i) / 30).events)
         }
         XCTAssertTrue(rightDeltas.allSatisfy { $0 < 0 }, "hand right = scroll right")
@@ -1398,9 +1398,9 @@ final class GestureEngineTests: XCTestCase {
     func testDiagonalTravelScrollsBothAxesInOneEvent() {
         useHorizontalScroll()
         feedFrames([SyntheticHand.openRelaxed()], from: 0, count: 3)
-        feedFrames([SyntheticHand.pinching([.index, .middle], gap: 0.1)], from: 0.1, count: 3)
+        feedFrames([SyntheticHand.scrollPose()], from: 0.1, count: 3)
 
-        let e = feed([SyntheticHand.pinching([.index, .middle], gap: 0.1, wrist: Vec2(0.48, 0.68))], at: 0.25).events
+        let e = feed([SyntheticHand.scrollPose(wrist: Vec2(0.48, 0.68))], at: 0.25).events
         let xs = scrollXs(e)
         let ys = scrolls(e)
         XCTAssertEqual(xs.count, 1, "one event carries both axes")
@@ -1412,11 +1412,11 @@ final class GestureEngineTests: XCTestCase {
     func testPerAxisDeadbandAccumulatesIndependently() {
         useHorizontalScroll()
         feedFrames([SyntheticHand.openRelaxed()], from: 0, count: 3)
-        feedFrames([SyntheticHand.pinching([.index, .middle], gap: 0.1)], from: 0.1, count: 3)
+        feedFrames([SyntheticHand.scrollPose()], from: 0.1, count: 3)
 
         // 0.003 sideways (under the deadband) alongside 0.006 of climb: the
         // event carries the vertical delta only, and x holds its anchor.
-        let first = feed([SyntheticHand.pinching([.index, .middle], gap: 0.1, wrist: Vec2(0.503, 0.694))], at: 0.25).events
+        let first = feed([SyntheticHand.scrollPose(wrist: Vec2(0.503, 0.694))], at: 0.25).events
         XCTAssertEqual(scrolls(first).count, 1)
         XCTAssertEqual(scrolls(first)[0], 0.006, accuracy: 1e-6)
         XCTAssertEqual(scrollXs(first)[0], 0, accuracy: 1e-9,
@@ -1424,7 +1424,7 @@ final class GestureEngineTests: XCTestCase {
 
         // Another 0.003 sideways: now 0.006 against the unmoved x anchor,
         // it comes through whole — on its own, y having stopped.
-        let second = feed([SyntheticHand.pinching([.index, .middle], gap: 0.1, wrist: Vec2(0.506, 0.694))], at: 0.283).events
+        let second = feed([SyntheticHand.scrollPose(wrist: Vec2(0.506, 0.694))], at: 0.283).events
         XCTAssertEqual(scrollXs(second).count, 1)
         XCTAssertEqual(scrollXs(second)[0], -0.006, accuracy: 1e-6,
                        "slow sideways travel accumulates against the anchor")
@@ -1535,11 +1535,11 @@ final class GestureEngineTests: XCTestCase {
         useOpenHandTrigger()
         feedFrames([SyntheticHand.openRelaxed()], from: 0, count: 4) // arms
 
-        feedFrames([SyntheticHand.pinching([.index, .middle], gap: 0.1)], from: 0.15, count: 3)
+        feedFrames([SyntheticHand.scrollPose()], from: 0.15, count: 3)
         var deltas: [Double] = []
         var lastOverlay = OverlayState()
         for i in 1...9 {
-            let (e, o) = feed([SyntheticHand.pinching([.index, .middle], gap: 0.1, wrist: Vec2(0.5, 0.7 - Double(i) * 0.02))],
+            let (e, o) = feed([SyntheticHand.scrollPose(wrist: Vec2(0.5, 0.7 - Double(i) * 0.02))],
                               at: 0.3 + Double(i) / 30)
             deltas += scrolls(e)
             lastOverlay = o
@@ -1923,7 +1923,7 @@ final class GestureEngineTests: XCTestCase {
     /// The midpoint is an exact affine function of the wrist with unit
     /// slope, so one probe at `target` gives the fixed offset to cancel.
     private func wristPinningPalm(to target: Vec2, scale: Double) -> Vec2 {
-        let probe = SyntheticHand.pinching([.index, .middle], gap: 0.1, wrist: target, scale: scale)
+        let probe = SyntheticHand.scrollPose(wrist: target, scale: scale)
         let measured = HandFeatures(hand: probe)!.pointerPoint(.palmCenter)!
         return target + (target - measured)
     }
@@ -1936,8 +1936,8 @@ final class GestureEngineTests: XCTestCase {
         // Engage the scroll pose, palm pinned so the setup itself contributes
         // no drift.
         let engageWrist = wristPinningPalm(to: palm, scale: baseScale)
-        feedFrames([SyntheticHand.pinching([.index, .middle], gap: 0.1, wrist: engageWrist, scale: baseScale)], from: 0, count: 3)
-        let engagedOverlay = feed([SyntheticHand.pinching([.index, .middle], gap: 0.1, wrist: engageWrist, scale: baseScale)],
+        feedFrames([SyntheticHand.scrollPose(wrist: engageWrist, scale: baseScale)], from: 0, count: 3)
+        let engagedOverlay = feed([SyntheticHand.scrollPose(wrist: engageWrist, scale: baseScale)],
                                   at: 0.1).overlay
         XCTAssertTrue(engagedOverlay.isScrolling, "setup check: engaged before the ramp begins")
         let boxAtEngage = engine.effectiveInteractionBox
@@ -1953,7 +1953,7 @@ final class GestureEngineTests: XCTestCase {
         for i in 1...steps {
             let scale = baseScale + (0.30 - baseScale) * Double(i) / Double(steps)
             let wrist = wristPinningPalm(to: palm, scale: scale)
-            let events = feed([SyntheticHand.pinching([.index, .middle], gap: 0.1, wrist: wrist, scale: scale)],
+            let events = feed([SyntheticHand.scrollPose(wrist: wrist, scale: scale)],
                               at: 0.1 + Double(i) / 30).events
             deltas += scrolls(events)
         }

@@ -303,6 +303,8 @@ public final class GestureEngine {
     /// Whether the control trigger currently lets the hand drive the cursor.
     /// Always true in `.anyHand` mode.
     private var armed: Bool
+    /// When control was last taken (the arm settle window).
+    private var armedAt: TimeInterval = -.infinity
     private var armFrames = 0
     private var disarmFrames = 0
 
@@ -471,9 +473,9 @@ public final class GestureEngine {
         // a closed hand that got primary first (resting on the desk, say) must
         // not block the deliberately opened one from taking the cursor.
         if config.controlTrigger == .pointer, !armed,
-           !(armFeatures(of: primary.hand)?.isPointerPose() ?? false),
+           !(armFeatures(of: primary.hand)?.isOpenHand() ?? false),
            let open = tracked.first(where: { $0.slotID != primary.slotID
-               && (armFeatures(of: $0.hand)?.isPointerPose() ?? false) }) {
+               && (armFeatures(of: $0.hand)?.isOpenHand() ?? false) }) {
             primary = open
             primarySlotID = open.slotID
         }
@@ -653,15 +655,7 @@ public final class GestureEngine {
                 // moving). Hold the press uncommitted — no drag, no down —
                 // until that finger joins (scroll takes over), leaves, or the
                 // announce window runs out.
-                let otherFinger: Finger = p.button == .left ? .middle : .index
-                if config.scrollEnabled, !p.announced,
-                   features?.fingersApproaching(below: config.releaseRatio + config.pinchApproachMargin)
-                    .contains(otherFinger) == true {
-                    p.scrollFormingUntil = frame.time + Self.scrollFormingGrace
-                    press = p
-                }
-                let scrollMayForm = !p.announced && frame.time < p.scrollFormingUntil
-                    && frame.time - p.downTime < Self.scrollFormingMaxWait
+                let scrollMayForm = false // (the pinch scroll is gone; see updateScroll)
                 let wouldDrag = !scrollMayForm && (p.dragging
                     || clamped.distance(to: p.downAt) >= dragThreshold(for: p, at: frame.time))
                 if wouldDrag || (!scrollMayForm && frame.time - p.downTime >= config.pressAnnounceDelay) {
@@ -711,6 +705,8 @@ public final class GestureEngine {
         // Engage only — blocked never releases a held press, and a press
         // already down drags at any speed.
         let sweeping = palmSweeping(features, at: frame.time)
+            || frame.time - armedAt < config.armSettle
+            || swipe.isCoolingDown(at: frame.time)
         // A trained gesture matching mid-dwell blocks new clicks when the
         // user gave trained gestures priority — the finger curl that IS the
         // gesture must not also be a click. Engage-only, as always.
@@ -870,7 +866,7 @@ public final class GestureEngine {
             events += forceRelease(at: time)
             armFrames = 0
             disarmFrames = 0
-            if armFeatures(of: primary.hand)?.isPointerPose() != true {
+            if armFeatures(of: primary.hand)?.isOpenHand() != true {
                 armed = false
             }
         }
@@ -935,7 +931,7 @@ public final class GestureEngine {
             middleButton = ButtonState()
         } else {
             disarmFrames = 0
-            guard armFeatures(of: hand)?.isPointerPose() == true else {
+            guard armFeatures(of: hand)?.isOpenHand() == true else {
                 armFrames = 0
                 return
             }
@@ -943,6 +939,7 @@ public final class GestureEngine {
             guard armFrames >= Self.triggerArmFrames else { return }
             armFrames = 0
             armed = true
+            armedAt = lastHandTime
         }
     }
 
@@ -956,10 +953,11 @@ public final class GestureEngine {
     /// outweigh the raised index — so it only counts with the index down and
     /// no pinch forming.
     private func isLettingGo(_ features: HandFeatures) -> Bool {
-        // Every finger closed — curled by angle or folded by reach (angles
-        // can't see fingers curled toward the camera) — and not mid-pinch: a
-        // pinching index folds too.
-        features.isClosedFist()
+        // Upstream's rule: three or more fingers curled lets go — so a pointing
+        // hand, where the dip measurement means nothing, can never stray-click.
+        // "Curled" also counts fingers folded by reach (a finger curled toward
+        // a webcam above the screen reads straight by angle). Not mid-pinch.
+        Finger.allCases.filter { features.isClosed($0) }.count >= 3
             && features.fingersPinched(below: config.engageRatio).isEmpty
     }
 
@@ -1013,7 +1011,10 @@ public final class GestureEngine {
     /// *begin*. Fast enough that deliberate move-and-click never feels gated
     /// (the hand decelerates well under this before a real dip lands), slow
     /// enough to catch the mid-sweep blur that fakes finger dips.
-    private static let pressEngageMaxSpeed = 1.0
+    /// Lowered from upstream's 1.0: on a recorded webcam session, open-hand
+    /// flicks and fast moves flapped the dip measurement into stray clicks.
+    private static let pressEngageMaxSpeed = 0.6
+
 
     private var lastPalmSample: (point: Vec2, time: TimeInterval)?
 
@@ -1043,9 +1044,10 @@ public final class GestureEngine {
             scroll = ScrollState()
             return
         }
-        // An announced press owns the hand; an unannounced one may still turn
-        // out to be the first finger of the scroll pinch.
-        if let p = press, p.announced {
+        // Upstream's scroll: index and pinky up, middle and ring folded, then
+        // move the hand. A held button owns the hand.
+        guard press == nil, !leftButton.engaged, !rightButton.engaged,
+              !middleButton.engaged else {
             scroll.engageFrames = 0
             return
         }
@@ -1055,13 +1057,9 @@ public final class GestureEngine {
             scroll.releaseFrames = 0
             return
         }
-        let both: Set<Finger> = [.index, .middle]
         if scroll.active {
             scroll.engageFrames = 0
-            // All five tips gathering ends it: that's the grab, not a scroll.
-            // Held: raw distances (reach flickers mid-pinch; see clickRatio).
-            let stillPinched = both.allSatisfy { (features.pinchRatio(to: $0) ?? 0) < config.releaseRatio }
-            guard !stillPinched || tipsGathered(features) else {
+            guard !features.isScrollPoseFoldedHeld() else {
                 scroll.releaseFrames = 0
                 return
             }
@@ -1070,23 +1068,12 @@ public final class GestureEngine {
             scroll = ScrollState()
         } else {
             scroll.releaseFrames = 0
-            // Ring and pinky must stay out of it: all five tips bunched is
-            // the grab & fling gesture, not the three-tip scroll.
-            // Ring and pinky stay down in a real scroll pinch (measured reach
-            // ≈0.13–0.5); with them raised, index and middle are merely
-            // sweeping past the thumb as the hand opens.
-            let ringPinkyRaised = features.isRaised(.ring) == true || features.isRaised(.little) == true
-            guard both.isSubset(of: features.fingersPinched(below: config.engageRatio)),
-                  !tipsGathered(features), !ringPinkyRaised else {
+            guard features.isScrollPoseFolded() else {
                 scroll.engageFrames = 0
                 return
             }
             scroll.engageFrames += 1
             guard scroll.engageFrames >= config.pinchDebounceFrames else { return }
-            // The pinch that started first was never announced: drop it
-            // silently. Its button stays engaged, so it can't re-fire until
-            // the fingers open.
-            press = nil
             scroll = ScrollState(active: true) // anchor seeds from the next pointer
         }
     }

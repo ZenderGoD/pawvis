@@ -41,7 +41,7 @@ final class RelativePointerTests: XCTestCase {
 
     func testControlStartsWhereTheCursorAlreadyIs() {
         engine.systemCursor = Vec2(0.3, 0.6)
-        let e = feed(SyntheticHand.pointing(wrist: Vec2(0.5, 0.7)), frames: 10)
+        let e = feed(SyntheticHand.openRelaxed(wrist: Vec2(0.5, 0.7)), frames: 10)
         let first = e.lazy.compactMap { if case .move(let p) = $0 { return p } else { return nil } }.first
         XCTAssertNotNil(first)
         XCTAssertEqual(first!.x, 0.3, accuracy: 0.01, "no jump to the hand's mapped spot")
@@ -50,9 +50,9 @@ final class RelativePointerTests: XCTestCase {
 
     func testHandMovementMovesTheCursorFromThere() {
         engine.systemCursor = Vec2(0.3, 0.6)
-        feed(SyntheticHand.pointing(wrist: Vec2(0.5, 0.7)), frames: 10)
+        feed(SyntheticHand.openRelaxed(wrist: Vec2(0.5, 0.7)), frames: 10)
         engine.systemCursor = nil
-        let e = feed(SyntheticHand.pointing(wrist: Vec2(0.6, 0.7)), frames: 10)
+        let e = feed(SyntheticHand.openRelaxed(wrist: Vec2(0.6, 0.7)), frames: 10)
         let p = lastMove(e)!
         XCTAssertEqual(p.x, 0.4, accuracy: 0.02, "moved right by the hand's travel")
         XCTAssertEqual(p.y, 0.6, accuracy: 0.02)
@@ -60,21 +60,21 @@ final class RelativePointerTests: XCTestCase {
 
     func testEdgeStopsTheCursorWithoutStickingIt() {
         engine.systemCursor = Vec2(0.95, 0.5)
-        feed(SyntheticHand.pointing(wrist: Vec2(0.5, 0.7)), frames: 10)
+        feed(SyntheticHand.openRelaxed(wrist: Vec2(0.5, 0.7)), frames: 10)
         engine.systemCursor = nil
-        feed(SyntheticHand.pointing(wrist: Vec2(0.7, 0.7)), frames: 10) // pushes past the edge
-        let back = feed(SyntheticHand.pointing(wrist: Vec2(0.65, 0.7)), frames: 10)
+        feed(SyntheticHand.openRelaxed(wrist: Vec2(0.7, 0.7)), frames: 10) // pushes past the edge
+        let back = feed(SyntheticHand.openRelaxed(wrist: Vec2(0.65, 0.7)), frames: 10)
         let p = lastMove(back)!
         XCTAssertEqual(p.x, 0.95, accuracy: 0.02, "moving back leaves the edge at once")
     }
 
     func testMovingTheRealMouseIsPickedUp() {
         engine.systemCursor = Vec2(0.3, 0.6)
-        feed(SyntheticHand.pointing(wrist: Vec2(0.5, 0.7)), frames: 10)
+        feed(SyntheticHand.openRelaxed(wrist: Vec2(0.5, 0.7)), frames: 10)
         engine.systemCursor = Vec2(0.8, 0.2) // the user moved the trackpad
-        feed(SyntheticHand.pointing(wrist: Vec2(0.5, 0.7)))
+        feed(SyntheticHand.openRelaxed(wrist: Vec2(0.5, 0.7)))
         engine.systemCursor = nil // (in the app it then tracks the moves we post)
-        let e = feed(SyntheticHand.pointing(wrist: Vec2(0.55, 0.7)), frames: 10)
+        let e = feed(SyntheticHand.openRelaxed(wrist: Vec2(0.55, 0.7)), frames: 10)
         let p = lastMove(e)!
         XCTAssertEqual(p.x, 0.85, accuracy: 0.02, "continues from the real cursor")
         XCTAssertEqual(p.y, 0.2, accuracy: 0.02)
@@ -83,7 +83,7 @@ final class RelativePointerTests: XCTestCase {
     func testAbsoluteModeStillMapsTheHand() {
         engine.config.pointerMode = .absolute
         engine.systemCursor = Vec2(0.3, 0.6)
-        let e = feed(SyntheticHand.pointing(wrist: Vec2(0.5, 0.7)), frames: 10)
+        let e = feed(SyntheticHand.openRelaxed(wrist: Vec2(0.5, 0.7)), frames: 10)
         let p = lastMove(e)!
         XCTAssertGreaterThan(p.distance(to: Vec2(0.3, 0.6)), 0.1)
     }

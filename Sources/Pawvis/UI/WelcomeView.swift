@@ -192,9 +192,9 @@ struct WelcomeView: View {
         card(icon: "hand.raised.fill", title: "Two gestures do most of it") {
             gestureRow(
                 art: nil,
-                symbol: "hand.point.up.left.fill",
-                title: "Raise your index finger",
-                caption: "The cursor rides your palm. A brief fist parks it.")
+                symbol: "hand.raised.fill",
+                title: "Open hand takes control",
+                caption: "All four fingers up, and the cursor rides your palm. A brief fist parks it.")
             gestureRow(
                 art: nil,
                 symbol: "hand.point.up.left.fill",
