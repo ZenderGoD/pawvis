@@ -27,4 +27,32 @@ final class SwipeSettingsTests: XCTestCase {
         let s = try JSONDecoder().decode(PawvisSettings.self, from: Data("{}".utf8))
         XCTAssertEqual(s.swipes, SwipeSettings())
     }
+
+    func testOppositeSwipeClosesWhatTheLastOneOpened() {
+        var undo = SwipeUndo()
+        let s = SwipeSettings()
+        let up = undo.resolve(fingers: .four, direction: .up,
+                              mapped: s.action(fingers: .four, direction: .up), at: 0)
+        XCTAssertEqual(up?.kind, .missionControl)
+        let down = undo.resolve(fingers: .four, direction: .down,
+                                mapped: s.action(fingers: .four, direction: .down), at: 2)
+        XCTAssertEqual(down?.kind, .pressEscape, "swipe down closes Mission Control")
+        let downAgain = undo.resolve(fingers: .four, direction: .down,
+                                     mapped: s.action(fingers: .four, direction: .down), at: 4)
+        XCTAssertEqual(downAgain?.kind, .showDesktop, "with nothing open, down does its own job")
+        let upAfterDesktop = undo.resolve(fingers: .four, direction: .up,
+                                          mapped: s.action(fingers: .four, direction: .up), at: 5)
+        XCTAssertEqual(upAfterDesktop?.kind, .showDesktop, "up toggles Show Desktop back")
+    }
+
+    func testUndoExpiresAndIgnoresOtherFingerCounts() {
+        var undo = SwipeUndo()
+        _ = undo.resolve(fingers: .four, direction: .up, mapped: GestureAction(kind: .missionControl), at: 0)
+        XCTAssertEqual(undo.resolve(fingers: .three, direction: .down,
+                                    mapped: GestureAction(kind: .appWindows), at: 1)?.kind, .appWindows)
+        var late = SwipeUndo()
+        _ = late.resolve(fingers: .four, direction: .up, mapped: GestureAction(kind: .missionControl), at: 0)
+        XCTAssertEqual(late.resolve(fingers: .four, direction: .down,
+                                    mapped: GestureAction(kind: .showDesktop), at: 60)?.kind, .showDesktop)
+    }
 }

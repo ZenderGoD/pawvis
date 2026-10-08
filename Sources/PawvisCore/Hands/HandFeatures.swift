@@ -216,6 +216,33 @@ public struct HandFeatures {
         pipAngle(of: finger).map { $0 < thresholds.curledAngle }
     }
 
+    /// Reach: wrist→fingertip over wrist→knuckle. Unlike the PIP-angle bands
+    /// it can't be fooled by a finger curled toward the camera (its chain
+    /// projects straight while its tip lands barely past the knuckle).
+    /// Measured on a recorded webcam session: raised fingers ≈ 1.9–2.1,
+    /// curled ≈ 0.3–0.5; a pinching index dips to ≈ 0.5–1.1.
+    public func reach(of finger: Finger) -> Double? {
+        guard let wrist = point(.wrist), let mcp = point(finger.mcp), let tip = point(finger.tip) else {
+            return nil
+        }
+        let base = wrist.distance(to: mcp)
+        guard base > 1e-6 else { return nil }
+        return wrist.distance(to: tip) / base
+    }
+
+    /// Raised by reach (see `reach(of:)`).
+    public func isRaised(_ finger: Finger) -> Bool? {
+        reach(of: finger).map { $0 >= Self.raisedReach }
+    }
+
+    /// Folded into the palm by reach (see `reach(of:)`).
+    public func isFolded(_ finger: Finger) -> Bool? {
+        reach(of: finger).map { $0 < Self.foldedReach }
+    }
+
+    public static let raisedReach = 1.35
+    public static let foldedReach = 1.0
+
     public func isThumbExtended() -> Bool? {
         thumbCurlRatio().map { $0 > thresholds.thumbExtendedRatio }
     }

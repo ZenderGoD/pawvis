@@ -189,9 +189,9 @@ final class GestureEngineTests: XCTestCase {
         // Settings persisted by builds that still had the click-gesture picker
         // carry its key; the tolerant decoder must shrug it off.
         let decoded = try JSONDecoder().decode(
-            GestureConfig.self, from: Data(#"{"clickGesture":"thumbCurl","pinchEngageRatio":0.5}"#.utf8))
-        XCTAssertEqual(decoded.pinchEngageRatio, 0.5, "known keys still decode")
-        XCTAssertEqual(decoded.engageRatio, 0.5, accuracy: 1e-9,
+            GestureConfig.self, from: Data(#"{"clickGesture":"thumbCurl","pinchEngageRatio":0.3}"#.utf8))
+        XCTAssertEqual(decoded.pinchEngageRatio, 0.3, "known keys still decode")
+        XCTAssertEqual(decoded.engageRatio, 0.3, accuracy: 1e-9,
                        "…and the retired mode key changes nothing")
     }
 
@@ -261,7 +261,7 @@ final class GestureEngineTests: XCTestCase {
     func testPinchEngageRatioClampsToSliderMaxAndCannotWedgeTheEngine() throws {
         let decoded = try JSONDecoder().decode(
             GestureConfig.self, from: Data(#"{"pinchEngageRatio":5.0}"#.utf8))
-        XCTAssertEqual(decoded.pinchEngageRatio, 0.60, "clamped to the Sensitivity slider's max")
+        XCTAssertEqual(decoded.pinchEngageRatio, 0.40, "clamped to the Sensitivity slider's max")
         XCTAssertLessThan(decoded.releaseRatio, 1.0,
                           "release must stay under a real hand's idle ratio, or it can never fire")
 
@@ -634,12 +634,12 @@ final class GestureEngineTests: XCTestCase {
     func testHysteresisBandHoldsStateBothWays() {
         // Half-dipped from open: no click.
         feedFrames([SyntheticHand.pointing()], from: 0, count: 4)
-        let e1 = feedFrames([SyntheticHand.pinching([.index], gap: 0.40)], from: 0.15, count: 8)
+        let e1 = feedFrames([SyntheticHand.pinching([.index], gap: 0.15)], from: 0.15, count: 8)
         XCTAssertTrue(downs(e1).isEmpty, "a half-dip sits in the hysteresis band")
 
         // Full dip clicks; returning to half-dip must not release.
         feedFrames([SyntheticHand.pinching([.index], gap: 0.1)], from: 0.45, count: 3)
-        let e2 = feedFrames([SyntheticHand.pinching([.index], gap: 0.40)], from: 0.56, count: 8)
+        let e2 = feedFrames([SyntheticHand.pinching([.index], gap: 0.15)], from: 0.56, count: 8)
         XCTAssertTrue(ups(e2).isEmpty, "the band must not release a held tap")
         let e3 = feedFrames([SyntheticHand.pointing()], from: 0.85, count: 3)
         XCTAssertEqual(ups(e3).count, 1)
@@ -1360,8 +1360,10 @@ final class GestureEngineTests: XCTestCase {
 
         let opening = feedFrames([SyntheticHand.pointing()], from: 1.4, count: 3)
         XCTAssertEqual(ups(opening).count, 1)
-        let after = feed([SyntheticHand.pointing(wrist: Vec2(0.6, 0.7))], at: 1.6).events
-        XCTAssertEqual(moves(after).count, 1, "…and control is still armed after the release")
+        // The cursor resumes from where the click held it and glides onto the
+        // hand (PointerAnchor), so look over a few frames.
+        let after = feedFrames([SyntheticHand.pointing(wrist: Vec2(0.6, 0.7))], from: 1.6, count: 3)
+        XCTAssertFalse(moves(after).isEmpty, "…and control is still armed after the release")
     }
 
     func testFistDisarmsAndParksTheCursor() {

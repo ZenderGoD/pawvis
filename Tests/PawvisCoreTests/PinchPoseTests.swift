@@ -37,11 +37,24 @@ final class PinchPoseTests: XCTestCase {
         XCTAssertEqual(far.fingersPinched(below: 0.35), [.index])
     }
 
-    func testThumbRestingOnCurledMiddleIsNotAPinch() {
-        let f = features(SyntheticHand.pointingThumbOnMiddle())
-        XCTAssertEqual(f.isCurled(.middle), true)
-        XCTAssertLessThan(f.pinchRatio(to: .middle)!, 0.35) // close…
-        XCTAssertEqual(f.fingersPinched(below: 0.7), [])    // …but curled
+    func testThumbRestingOnTheFoldedMiddleIsNotAPinch() {
+        // Measured: resting thumb ≈0.25 from the folded middle tip, or right on
+        // it (≈0.08) with the middle folded deep (reach ≈0.2).
+        for gap in [0.25, 0.08] {
+            let f = features(SyntheticHand.pointingAsSeenByWebcam(thumbGap: gap))
+            XCTAssertEqual(f.isFolded(.middle), true)
+            XCTAssertEqual(f.fingersPinched(below: GestureConfig.default.engageRatio), [], "gap \(gap)")
+            XCTAssertEqual(f.fingersApproaching(below: 0.63), [], "gap \(gap)")
+        }
+    }
+
+    func testReachSeparatesRaisedFromFolded() {
+        let f = features(SyntheticHand.pointingAsSeenByWebcam())
+        XCTAssertEqual(f.isRaised(.index), true)
+        for finger in [Finger.middle, .ring, .little] {
+            XCTAssertEqual(f.isRaised(finger), false, "\(finger)")
+            XCTAssertEqual(f.isFolded(finger), true, "\(finger)")
+        }
     }
 
     func testSwipePoses() {

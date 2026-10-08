@@ -425,7 +425,7 @@ private struct MouseSettingsTab: View {
                 label: "Sensitivity",
                 caption: "Right = a looser pinch clicks. Left = the fingertips must touch.",
                 value: $store.settings.gestures.pinchEngageRatio,
-                range: 0.20...0.60)
+                range: 0.06...0.40)
 
             LabeledSlider(
                 label: "Click vs. grab",

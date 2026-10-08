@@ -58,3 +58,51 @@ public struct SwipeSettings: Codable, Equatable, Sendable {
         try c.encode(slots, forKey: .slots)
     }
 }
+
+extension SwipeDirection {
+    public var opposite: SwipeDirection {
+        switch self {
+        case .left: return .right
+        case .right: return .left
+        case .up: return .down
+        case .down: return .up
+        }
+    }
+}
+
+/// The opposite swipe closes what the last one opened, like a trackpad:
+/// swipe up for Mission Control, swipe down to leave it. Only for the
+/// overlay actions; everything else runs its mapped action as-is.
+public struct SwipeUndo: Sendable {
+    private struct Opened: Sendable {
+        var fingers: SwipeFingerCount
+        var direction: SwipeDirection
+        var kind: GestureAction.Kind
+        var time: TimeInterval
+    }
+
+    private var opened: Opened?
+    /// An overlay left open longer than this is assumed closed some other way.
+    public static let window: TimeInterval = 30
+
+    public init() {}
+
+    public mutating func resolve(fingers: SwipeFingerCount, direction: SwipeDirection,
+                                 mapped: GestureAction?, at time: TimeInterval) -> GestureAction? {
+        if let last = opened, last.fingers == fingers, direction == last.direction.opposite,
+           time - last.time < Self.window {
+            opened = nil
+            switch last.kind {
+            case .missionControl, .appWindows: return GestureAction(kind: .pressEscape)
+            case .showDesktop: return GestureAction(kind: .showDesktop) // it toggles
+            default: break
+            }
+        }
+        if let mapped, [.missionControl, .appWindows, .showDesktop].contains(mapped.kind) {
+            opened = Opened(fingers: fingers, direction: direction, kind: mapped.kind, time: time)
+        } else {
+            opened = nil
+        }
+        return mapped
+    }
+}

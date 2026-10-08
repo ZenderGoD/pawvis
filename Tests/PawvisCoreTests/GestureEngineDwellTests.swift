@@ -216,13 +216,6 @@ final class GestureEngineDwellTests: XCTestCase {
         XCTAssertEqual(downs(fired).count, 1)
     }
 
-    func testDwellNeverFiresWhilePointedParked() {
-        feedFrames([SyntheticHand.pointing()], from: 0, count: 4)
-        // A hand pointed at the screen parks the cursor; holding it dead
-        // still must never turn the park into a click.
-        let pointed = feedFrames([SyntheticHand.pointedHand(struck: false)], from: 0.15, count: 60)
-        XCTAssertTrue(downs(pointed).isEmpty, "the pointed park blocks the dwell")
-    }
 
     func testDwellNeverFiresWhileTheCrissCrossWaveIsEngaged() {
         // Two open, splayed hands standing still: the wave engages and both

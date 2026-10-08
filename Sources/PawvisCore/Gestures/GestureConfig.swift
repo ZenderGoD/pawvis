@@ -60,11 +60,15 @@ public struct GestureConfig: Codable, Equatable, Sendable {
     // MARK: Click detection
     /// Thumb-tip to fingertip distance, in hand scales, below which a pinch
     /// engages (the Sensitivity slider; the key predates the pinch scheme).
-    /// Higher = a looser pinch clicks.
-    public var pinchEngageRatio: Double = 0.35
+    /// Higher = a looser pinch clicks. Measured on a recorded webcam session:
+    /// real pinches ≈ 0.05, a thumb resting on the curled middle finger of a
+    /// pointing hand ≈ 0.22–0.30 — so engage sits well under the rest.
+    public var pinchEngageRatio: Double = 0.12
     /// How much past the engage threshold the ratio must recover to release:
     /// enough band to stop boundary chatter while the tips hover apart.
-    public var pinchReleaseHysteresis: Double = 0.12
+    /// Kept small so release (0.18) stays under the resting-thumb distance:
+    /// a pinch that opens onto the curled middle finger must still release.
+    public var pinchReleaseHysteresis: Double = 0.06
     /// What the engine compares the thumb–index pinch ratio against.
     public var engageRatio: Double { pinchEngageRatio }
     /// Release tracks engage by the hysteresis.
@@ -130,15 +134,26 @@ public struct GestureConfig: Codable, Equatable, Sendable {
     /// The cursor freezes while any (uncurled) fingertip is within
     /// `releaseRatio + pinchApproachMargin` of the thumb, so closing a pinch
     /// can't drag the cursor off its target. See `PointerAnchor`.
-    public var pinchApproachMargin: Double = 0.20
+    /// Wide on purpose: after a pinch opens, the fingertip keeps springing
+    /// back (to ≈1.3 when pointing) well past the release threshold; the hold
+    /// lasts until it has mostly returned.
+    public var pinchApproachMargin: Double = 0.45
     /// The approach hold gives up after this long without a pinch closing, so
     /// a thumb merely resting near a finger can't park the cursor for good.
     public var pinchApproachMaxHold: TimeInterval = 0.40
+    /// After a pinch releases, the fingertip keeps springing back for a few
+    /// frames; the cursor holds this long so it doesn't drift off the click
+    /// (and so a double-click's second pinch lands where the first did).
+    public var releaseSettle: TimeInterval = 0.20
 
     /// How long a pinch press waits before its mouse-down is posted, unless
     /// it is released (a click) or dragged first. The window in which a pinch
     /// can still grow into the three-tip scroll pinch without clicking.
-    public var pressAnnounceDelay: TimeInterval = 0.30
+    ///
+    /// Measured: a real three-tip scroll pinch often closes one finger 0.3–1 s
+    /// before the other, so the window is generous; quick clicks never feel
+    /// it (they announce on release) and drags start as soon as they move.
+    public var pressAnnounceDelay: TimeInterval = 0.60
 
     // MARK: Swipes
     /// Hold index+middle+ring (3) or all four fingers (4) up — the cursor
@@ -251,7 +266,7 @@ public struct GestureConfig: Codable, Equatable, Sendable {
     enum CodingKeys: String, CodingKey {
         case controlTrigger
         case pinchEngageRatio, pinchReleaseHysteresis, pinchDebounceFrames
-        case pinchApproachMargin, pressAnnounceDelay, pinchApproachMaxHold
+        case pinchApproachMargin, pressAnnounceDelay, pinchApproachMaxHold, releaseSettle
         case swipeEnabled, swipeMinDistance, swipeWindow, swipeCooldown
         case lookUpEnabled, appSwitcherEnabled, appSwitcherStep
         case zoomEnabled, zoomStep
@@ -287,7 +302,7 @@ public struct GestureConfig: Codable, Equatable, Sendable {
             // This is the reproduced bug: unclamped, 5.0 makes engageRatio
             // (×1.5) exceed any real hand's idle ratio, so every hand reads
             // as already-clicked, and releaseRatio becomes unreachable.
-            pinchEngageRatio = v.clamped(to: 0.20...0.60)
+            pinchEngageRatio = v.clamped(to: 0.06...0.40)
         }
         if let v = try? c.decodeIfPresent(Double.self, forKey: .pinchReleaseHysteresis) {
             // No slider. `pinchReleaseRatio` = engage + this, and it must
@@ -306,13 +321,16 @@ public struct GestureConfig: Codable, Equatable, Sendable {
             pinchDebounceFrames = v.clamped(to: 1...10)
         }
         if let v = try? c.decodeIfPresent(Double.self, forKey: .pinchApproachMargin) {
-            pinchApproachMargin = v.clamped(to: 0...0.5)
+            pinchApproachMargin = v.clamped(to: 0...0.8)
+        }
+        if let v = try? c.decodeIfPresent(TimeInterval.self, forKey: .releaseSettle) {
+            releaseSettle = v.clamped(to: 0...0.6)
         }
         if let v = try? c.decodeIfPresent(TimeInterval.self, forKey: .pinchApproachMaxHold) {
             pinchApproachMaxHold = v.clamped(to: 0.1...2.0)
         }
         if let v = try? c.decodeIfPresent(TimeInterval.self, forKey: .pressAnnounceDelay) {
-            pressAnnounceDelay = v.clamped(to: 0...0.6)
+            pressAnnounceDelay = v.clamped(to: 0...1.0)
         }
         if let v = try? c.decodeIfPresent(Bool.self, forKey: .swipeEnabled) { swipeEnabled = v }
         if let v = try? c.decodeIfPresent(Double.self, forKey: .swipeMinDistance) {

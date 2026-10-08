@@ -89,7 +89,7 @@ func runSelfTest() -> Int32 {
 
     // Settings roundtrip.
     var settings = PawvisSettings.default
-    settings.gestures.pinchEngageRatio = 0.42
+    settings.gestures.pinchEngageRatio = 0.21
     if let data = try? JSONEncoder().encode(settings),
        let decoded = try? JSONDecoder().decode(PawvisSettings.self, from: data) {
         check("settings.roundtrip", decoded == settings)

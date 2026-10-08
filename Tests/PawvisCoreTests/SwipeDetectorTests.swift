@@ -20,7 +20,7 @@ final class SwipeDetectorTests: XCTestCase {
 
     func testFlickLeftFiresOnce() {
         var d = SwipeDetector(params: params); var t = 0.0
-        _ = run(&d, pose: .three, from: Vec2(0.5, 0.5), step: .zero, frames: 3, t: &t)
+        _ = run(&d, pose: .three, from: Vec2(0.5, 0.5), step: .zero, frames: 10, t: &t)
         let fired = run(&d, pose: .three, from: Vec2(0.5, 0.5), step: Vec2(-0.03, 0), frames: 8, t: &t)
         XCTAssertEqual(fired.count, 1)
         XCTAssertEqual(fired.first?.0, .three)
@@ -29,7 +29,7 @@ final class SwipeDetectorTests: XCTestCase {
 
     func testUpIsNegativeY() {
         var d = SwipeDetector(params: params); var t = 0.0
-        _ = run(&d, pose: .four, from: Vec2(0.5, 0.5), step: .zero, frames: 3, t: &t)
+        _ = run(&d, pose: .four, from: Vec2(0.5, 0.5), step: .zero, frames: 10, t: &t)
         let fired = run(&d, pose: .four, from: Vec2(0.5, 0.5), step: Vec2(0, -0.03), frames: 8, t: &t)
         XCTAssertEqual(fired.first?.1, .up)
         XCTAssertEqual(fired.first?.0, .four)
@@ -43,15 +43,15 @@ final class SwipeDetectorTests: XCTestCase {
 
     func testDiagonalNeverFires() {
         var d = SwipeDetector(params: params); var t = 0.0
-        _ = run(&d, pose: .three, from: Vec2(0.5, 0.5), step: .zero, frames: 3, t: &t)
+        _ = run(&d, pose: .three, from: Vec2(0.5, 0.5), step: .zero, frames: 10, t: &t)
         let fired = run(&d, pose: .three, from: Vec2(0.5, 0.5), step: Vec2(0.03, 0.03), frames: 8, t: &t)
         XCTAssertTrue(fired.isEmpty)
     }
 
     func testCooldownThenFiresAgain() {
         var d = SwipeDetector(params: params); var t = 0.0
-        _ = run(&d, pose: .three, from: Vec2(0.5, 0.5), step: .zero, frames: 3, t: &t)
-        var fired = run(&d, pose: .three, from: Vec2(0.8, 0.5), step: Vec2(-0.03, 0), frames: 16, t: &t)
+        _ = run(&d, pose: .three, from: Vec2(0.5, 0.5), step: .zero, frames: 10, t: &t)
+        var fired = run(&d, pose: .three, from: Vec2(0.5, 0.5), step: Vec2(-0.03, 0), frames: 16, t: &t)
         XCTAssertEqual(fired.count, 1, "one swipe per flick inside the cooldown")
         _ = run(&d, pose: .three, from: Vec2(0.5, 0.5), step: .zero, frames: 15, t: &t)
         fired = run(&d, pose: .three, from: Vec2(0.5, 0.5), step: Vec2(0.03, 0), frames: 8, t: &t)
@@ -71,5 +71,38 @@ final class SwipeDetectorTests: XCTestCase {
         XCTAssertFalse(d.isEngaged)
         _ = run(&d, pose: .three, from: Vec2(0.5, 0.5), step: .zero, frames: 1, t: &t)
         XCTAssertTrue(d.isEngaged)
+    }
+
+    func testRaisingTheHandIntoThePoseNeverSwipes() {
+        // Measured: raising four fingers moves the hand upward — that motion
+        // must not count as a flick.
+        var d = SwipeDetector(params: params); var t = 0.0
+        let fired = run(&d, pose: .four, from: Vec2(0.5, 0.8), step: Vec2(0, -0.03), frames: 10, t: &t)
+        XCTAssertTrue(fired.isEmpty)
+    }
+
+    func testFlickCountsOnlyAfterTheHandSettles() {
+        var d = SwipeDetector(params: params); var t = 0.0
+        _ = run(&d, pose: .four, from: Vec2(0.5, 0.8), step: Vec2(0, -0.03), frames: 6, t: &t)
+        _ = run(&d, pose: .four, from: Vec2(0.5, 0.62), step: .zero, frames: 10, t: &t) // settle
+        let fired = run(&d, pose: .four, from: Vec2(0.5, 0.62), step: Vec2(0, -0.03), frames: 8, t: &t)
+        XCTAssertEqual(fired.first?.1, .up)
+    }
+
+    func testFlickSurvivesThePoseBlurringOutMidMotion() {
+        // Measured: during a fast flick the finger shape drops out for several
+        // frames while the palm is still tracked.
+        var d = SwipeDetector(params: params); var t = 0.0
+        _ = run(&d, pose: .four, from: Vec2(0.5, 0.5), step: .zero, frames: 10, t: &t)
+        var fired = run(&d, pose: .four, from: Vec2(0.5, 0.5), step: Vec2(0, 0.03), frames: 1, t: &t)
+        fired += run(&d, pose: nil, from: Vec2(0.5, 0.53), step: Vec2(0, 0.03), frames: 5, t: &t)
+        XCTAssertEqual(fired.first?.1, .down)
+    }
+
+    func testLeavingThePoseForGoodEndsIt() {
+        var d = SwipeDetector(params: params); var t = 0.0
+        _ = run(&d, pose: .four, from: Vec2(0.5, 0.5), step: .zero, frames: 10, t: &t)
+        _ = run(&d, pose: nil, from: Vec2(0.5, 0.5), step: .zero, frames: 15, t: &t)
+        XCTAssertFalse(d.isEngaged)
     }
 }

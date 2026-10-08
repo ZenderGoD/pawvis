@@ -68,6 +68,7 @@ final class PawvisController: ObservableObject {
     private let overlay = OverlayController()
     private let actionRunner = GestureActionRunner()
     private let appSwitcher = AppSwitcherController()
+    private var swipeUndo = SwipeUndo()
     /// A fired custom gesture's confirmation, shown in the status pill until
     /// its frame-time deadline (the pill is otherwise voice control's).
     private var gestureNotice: (text: String, until: TimeInterval)?
@@ -950,8 +951,11 @@ final class PawvisController: ObservableObject {
         for event in events {
             switch event {
             case .swipe(let fingers, let direction):
-                guard let action = settingsStore.settings.swipes.action(
-                    fingers: fingers, direction: direction) else { continue }
+                // The opposite swipe closes what the last one opened.
+                guard let action = swipeUndo.resolve(
+                    fingers: fingers, direction: direction,
+                    mapped: settingsStore.settings.swipes.action(fingers: fingers, direction: direction),
+                    at: time) else { continue }
                 let feedback = actionRunner.perform(action)
                 gestureNotice = (text: "🐾 \(feedback)", until: time + Self.gestureNoticeSeconds)
             case .lookUp:

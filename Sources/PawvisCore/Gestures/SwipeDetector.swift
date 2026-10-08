@@ -14,14 +14,27 @@ public struct SwipeDetector: Sendable {
         public var dominance: Double
         /// Consecutive frames a pose must hold before it counts.
         public var enterFrames: Int
+        /// The hand must hold the pose this still (palm speed under
+        /// `settleSpeed`, screen-normalized per second) for `settleTime`
+        /// before flicks count — raising the hand into the pose is motion too.
+        public var settleTime: TimeInterval
+        public var settleSpeed: Double
+        /// A settled pose survives the finger reading dropping out this long:
+        /// a fast flick blurs the fingers while the palm stays tracked.
+        public var exitGrace: TimeInterval
 
         public init(minDistance: Double, window: TimeInterval, cooldown: TimeInterval,
-                    dominance: Double = 1.5, enterFrames: Int = 2) {
+                    dominance: Double = 1.5, enterFrames: Int = 2,
+                    settleTime: TimeInterval = 0.25, settleSpeed: Double = 0.5,
+                    exitGrace: TimeInterval = 0.35) {
             self.minDistance = minDistance
             self.window = window
             self.cooldown = cooldown
             self.dominance = dominance
             self.enterFrames = enterFrames
+            self.settleTime = settleTime
+            self.settleSpeed = settleSpeed
+            self.exitGrace = exitGrace
         }
     }
 
@@ -31,6 +44,12 @@ public struct SwipeDetector: Sendable {
     private var candidateFrames = 0
     private var samples: [(time: TimeInterval, point: Vec2)] = []
     private var cooldownUntil: TimeInterval = -.infinity
+    /// True once the hand has settled in the pose; cleared on every fire and
+    /// pose change, so each flick starts from a held pose.
+    private var settled = false
+    private var stillSince: TimeInterval?
+    private var lastPalm: (time: TimeInterval, point: Vec2)?
+    private var poseLostSince: TimeInterval?
 
     public init(params: Params) {
         self.params = params
@@ -43,7 +62,20 @@ public struct SwipeDetector: Sendable {
     /// Returns the swipe that fired this frame, if any.
     public mutating func update(pose: SwipeFingerCount?, palm: Vec2?,
                                 at time: TimeInterval) -> (SwipeFingerCount, SwipeDirection)? {
-        if pose != engagedCount {
+        if pose == nil, engagedCount != nil, settled {
+            // Settled and mid-flick: a dropped finger reading is blur, not a
+            // pose change — keep tracking the palm through the grace.
+            poseLostSince = poseLostSince ?? time
+            if time - (poseLostSince ?? time) > params.exitGrace {
+                engagedCount = nil
+                settled = false
+                stillSince = nil
+                samples.removeAll()
+                poseLostSince = nil
+                return nil
+            }
+        } else if pose != engagedCount {
+            poseLostSince = nil
             if pose == candidate {
                 candidateFrames += 1
             } else {
@@ -55,12 +87,30 @@ public struct SwipeDetector: Sendable {
                 candidate = nil
                 candidateFrames = 0
                 samples.removeAll()
+                settled = false
+                stillSince = nil
             }
         } else {
+            poseLostSince = nil
             candidate = nil
             candidateFrames = 0
         }
         guard let count = engagedCount, let palm else { return nil }
+        let previous = lastPalm
+        lastPalm = (time, palm)
+        if !settled {
+            let speed = previous.map { time > $0.time ? palm.distance(to: $0.point) / (time - $0.time) : 0 } ?? 0
+            if speed < params.settleSpeed {
+                stillSince = stillSince ?? time
+                if time - (stillSince ?? time) >= params.settleTime {
+                    settled = true
+                    samples = [(time, palm)]
+                }
+            } else {
+                stillSince = nil
+            }
+            return nil
+        }
         guard time >= cooldownUntil else {
             // The return trip: whatever the hand does during the cooldown
             // must not count toward the next swipe once it ends.
@@ -83,6 +133,8 @@ public struct SwipeDetector: Sendable {
         }
         samples.removeAll()
         cooldownUntil = time + params.cooldown
+        settled = false
+        stillSince = nil
         return (count, direction)
     }
 
@@ -92,5 +144,9 @@ public struct SwipeDetector: Sendable {
         candidateFrames = 0
         samples.removeAll()
         cooldownUntil = -.infinity
+        settled = false
+        stillSince = nil
+        lastPalm = nil
+        poseLostSince = nil
     }
 }

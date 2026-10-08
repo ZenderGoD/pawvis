@@ -64,4 +64,44 @@ extension SyntheticHand {
         hand.setPoint(wrist.lerp(to: thumbTip, t: 0.45), for: .thumbMP)
         return hand
     }
+
+    /// Pointing as a webcam above the screen really sees it (measured on a
+    /// recorded session): middle/ring/little curled TOWARD the camera, so
+    /// their chains project nearly straight (joint angles read "extended")
+    /// while the tips sit barely past the knuckles; the hand tips forward
+    /// (tips below the knuckle line reads "pointed"); the thumb rests on the
+    /// curled middle finger at ≈0.25 hand scales.
+    static func pointingAsSeenByWebcam(wrist: Vec2 = Vec2(0.5, 0.7), scale: Double = 0.15,
+                                       thumbGap: Double = 0.25) -> Hand {
+        var hand = pointing(wrist: wrist, scale: scale)
+        for finger in [Finger.middle, .ring, .little] {
+            // Folded deep, as measured: the tip projects back near the wrist
+            // (reach ≈ 0.2) while the chain still reads nearly straight.
+            let mcp = hand[finger.mcp]!
+            hand.setPoint(mcp.lerp(to: wrist, t: 0.3), for: finger.pip)
+            hand.setPoint(mcp.lerp(to: wrist, t: 0.55), for: finger.dip)
+            hand.setPoint(mcp.lerp(to: wrist, t: 0.8), for: finger.tip)
+        }
+        let thumbTip = hand[.middleTip]! + Vec2(-thumbGap, 0.0) * scale
+        hand.setPoint(thumbTip, for: .thumbTip)
+        hand.setPoint(wrist.lerp(to: thumbTip, t: 0.72), for: .thumbIP)
+        hand.setPoint(wrist.lerp(to: thumbTip, t: 0.45), for: .thumbMP)
+        return hand
+    }
+
+    /// The same webcam-seen hand with the thumb pinching the listed fingers
+    /// (the rest stay curled toward the camera).
+    static func pinchingAsSeenByWebcam(_ fingers: Set<Finger>, gap: Double,
+                                       wrist: Vec2 = Vec2(0.5, 0.7), scale: Double = 0.15) -> Hand {
+        var hand = pinching(fingers, gap: gap, wrist: wrist, scale: scale)
+        for finger in Set([Finger.middle, .ring, .little]).subtracting(fingers) {
+            // Folded deep, as measured: the tip projects back near the wrist
+            // (reach ≈ 0.2) while the chain still reads nearly straight.
+            let mcp = hand[finger.mcp]!
+            hand.setPoint(mcp.lerp(to: wrist, t: 0.3), for: finger.pip)
+            hand.setPoint(mcp.lerp(to: wrist, t: 0.55), for: finger.dip)
+            hand.setPoint(mcp.lerp(to: wrist, t: 0.8), for: finger.tip)
+        }
+        return hand
+    }
 }

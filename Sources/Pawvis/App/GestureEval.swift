@@ -62,7 +62,7 @@ private func evalVideo(at url: URL, verbose: Bool) -> Bool {
         frames += 1
         if !hands.isEmpty { handFrames += 1 }
 
-        let (events, _) = engine.process(HandFrame(time: time, hands: hands))
+        let (events, overlay) = engine.process(HandFrame(time: time, hands: hands))
         for event in events {
             switch event {
             case .customGesture(let gesture):
@@ -102,6 +102,20 @@ private func evalVideo(at url: URL, verbose: Bool) -> Bool {
                 features.pinchRatio(to: f).map { String(format: "%@=%.2f", f.rawValue, $0) } ?? "\(f.rawValue)=–"
             }.joined(separator: " ")
             print("           pinch \(ratios) swipe=\(features.swipeFingerCount().map { "\($0.rawValue)" } ?? "–")")
+            let reach = Finger.allCases.map { f -> String in
+                guard let w = hand[.wrist], let m = hand[f.mcp], let t = hand[f.tip],
+                      let pip = features.pipAngle(of: f) else { return "\(f.rawValue)=–" }
+                return String(format: "%@=%.2f/%.2f", f.rawValue, w.distance(to: t) / max(w.distance(to: m), 1e-6), pip)
+            }.joined(separator: " ")
+            print("           reach/pip \(reach)")
+            if let palm = features.pointerPoint(.palmCenter) {
+                print(String(format: "           palm (%.4f,%.4f)", palm.x, palm.y))
+            }
+            let curled = Finger.allCases.filter { features.isCurled($0) == true }.map(\.rawValue)
+            let extended = Finger.allCases.filter { features.isExtended($0) == true }.map(\.rawValue)
+            let cursor = overlay.cursor.map { String(format: "(%.3f,%.3f)", $0.x, $0.y) } ?? "–"
+            print("           pointer=\(features.isPointerPose()) orient=\(features.wiggleOrientation().map { "\($0)" } ?? "–") ext=\(extended) curled=\(curled)")
+            print("           armed=\(overlay.armed) cursor=\(cursor) grab=\(overlay.grabbed) right=\(overlay.rightGrabbed) scroll=\(overlay.isScrolling) switch=\(overlay.isSwitchingApps) events=\(events.count)")
         }
     }
 
