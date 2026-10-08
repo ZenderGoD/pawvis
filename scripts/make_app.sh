@@ -61,7 +61,8 @@ cat > "$APP/Contents/Info.plist" <<PLIST
     <key>CFBundleShortVersionString</key><string>${VERSION}</string>
     <key>CFBundleVersion</key><string>${BUILD_NUMBER}</string>
     <key>LSMinimumSystemVersion</key><string>14.0</string>
-    <key>LSUIElement</key><true/>
+    <!-- A regular app (Dock icon, app menu, ⌘Q), not a menu-bar-only agent. -->
+    <key>LSUIElement</key><false/>
     <key>NSHighResolutionCapable</key><true/>
     <key>NSCameraUsageDescription</key>
     <string>Camera Controls uses your camera to track hand gestures. Frames are processed entirely on this Mac and never leave it.</string>
