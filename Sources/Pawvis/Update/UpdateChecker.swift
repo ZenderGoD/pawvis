@@ -83,7 +83,12 @@ final class UpdateChecker: ObservableObject {
     // MARK: - Checking
 
     /// Called at launch: checks only if enabled and a day has passed.
+    /// Camera Controls is a fork: upstream Pawvis releases must never
+    /// replace it, so every check is a no-op.
+    static let isEnabled = false
+
     func checkIfDue() {
+        guard Self.isEnabled else { return }
         guard automaticChecksEnabled,
               UpdatePolicy.shouldAutoCheck(lastChecked: lastChecked, now: Date()) else { return }
         Task { await check(manual: false) }
@@ -94,6 +99,7 @@ final class UpdateChecker: ObservableObject {
     }
 
     private func check(manual: Bool) async {
+        guard Self.isEnabled else { return }
         if case .downloading = state { return }
         if case .installing = state { return }
         state = .checking

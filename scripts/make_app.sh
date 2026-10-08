@@ -10,7 +10,7 @@ cd "$(dirname "$0")/.."
 # local builds get a placeholder so the About pane never claims a real version.
 VERSION="${VERSION:-0.0.0-dev}"
 BUILD_NUMBER="${BUILD_NUMBER:-1}"
-APP="build/Pawvis.app"
+APP="build/Camera Controls.app"
 BIN=".build/release/Pawvis"
 
 if [[ ! -x "$BIN" ]]; then
@@ -52,9 +52,9 @@ cat > "$APP/Contents/Info.plist" <<PLIST
 <plist version="1.0">
 <dict>
     <key>CFBundleDevelopmentRegion</key><string>en</string>
-    <key>CFBundleName</key><string>Pawvis</string>
-    <key>CFBundleDisplayName</key><string>Pawvis</string>
-    <key>CFBundleIdentifier</key><string>com.pawvis.Pawvis</string>
+    <key>CFBundleName</key><string>Camera Controls</string>
+    <key>CFBundleDisplayName</key><string>Camera Controls</string>
+    <key>CFBundleIdentifier</key><string>com.cameracontrols.CameraControls</string>
     <key>CFBundleExecutable</key><string>Pawvis</string>
     <key>CFBundlePackageType</key><string>APPL</string>
     <key>CFBundleIconFile</key><string>AppIcon</string>
@@ -64,7 +64,7 @@ cat > "$APP/Contents/Info.plist" <<PLIST
     <key>LSUIElement</key><true/>
     <key>NSHighResolutionCapable</key><true/>
     <key>NSCameraUsageDescription</key>
-    <string>Pawvis uses your camera to track hand gestures. Frames are processed entirely on this Mac and never leave it.</string>
+    <string>Camera Controls uses your camera to track hand gestures. Frames are processed entirely on this Mac and never leave it.</string>
     <!-- Continuity Camera opt-in (macOS 14+). Without it macOS still lists
          an iPhone, but typed as a plain external (or built-in) camera, so
          Pawvis could not tell the phone from the Mac's own camera — and
@@ -73,9 +73,9 @@ cat > "$APP/Contents/Info.plist" <<PLIST
     <key>NSCameraUseContinuityCameraDeviceType</key>
     <true/>
     <key>NSMicrophoneUsageDescription</key>
-    <string>Pawvis uses your microphone for voice control. Speech recognition runs entirely on this Mac — audio never leaves it.</string>
+    <string>Camera Controls uses your microphone for voice control. Speech recognition runs entirely on this Mac — audio never leaves it.</string>
     <key>NSSpeechRecognitionUsageDescription</key>
-    <string>Pawvis uses on-device speech recognition to understand your voice commands and dictation.</string>
+    <string>Camera Controls uses on-device speech recognition to understand your voice commands and dictation.</string>
 </dict>
 </plist>
 PLIST

@@ -13,7 +13,7 @@ app: release
 	./scripts/make_app.sh
 
 run: app
-	open build/Pawvis.app
+	open "build/Camera Controls.app"
 
 icon:
 	swift scripts/process_claw.swift

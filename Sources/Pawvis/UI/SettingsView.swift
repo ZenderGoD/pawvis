@@ -1016,7 +1016,6 @@ private struct AboutTab: View {
 
             Divider()
 
-            UpdateSection(updater: updater)
 
             Divider()
 
