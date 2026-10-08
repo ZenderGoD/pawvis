@@ -161,6 +161,12 @@ public struct GestureConfig: Codable, Equatable, Sendable {
     /// Screen-normalized sideways travel per app in the switcher.
     public var appSwitcherStep: Double = 0.05
 
+    // MARK: Zoom
+    /// Pinch thumb to index on both hands, then spread or close them.
+    public var zoomEnabled: Bool = true
+    /// Screen-normalized change in hand distance per zoom step.
+    public var zoomStep: Double = 0.06
+
     // MARK: Dwell click
     /// Click by holding still: with cursor control armed and no button down,
     /// keeping the cursor inside a small radius for `dwellSeconds` emits one
@@ -245,6 +251,7 @@ public struct GestureConfig: Codable, Equatable, Sendable {
         case pinchApproachMargin, pressAnnounceDelay
         case swipeEnabled, swipeMinDistance, swipeWindow, swipeCooldown
         case lookUpEnabled, appSwitcherEnabled, appSwitcherStep
+        case zoomEnabled, zoomStep
         case rightClickEnabled, rightClickFinger
         case middleClickEnabled, middleClickFinger
         case scrollEnabled, scrollInvert, scrollAxes, scrollGain
@@ -315,6 +322,10 @@ public struct GestureConfig: Codable, Equatable, Sendable {
         if let v = try? c.decodeIfPresent(Bool.self, forKey: .appSwitcherEnabled) { appSwitcherEnabled = v }
         if let v = try? c.decodeIfPresent(Double.self, forKey: .appSwitcherStep) {
             appSwitcherStep = v.clamped(to: 0.01...0.3)
+        }
+        if let v = try? c.decodeIfPresent(Bool.self, forKey: .zoomEnabled) { zoomEnabled = v }
+        if let v = try? c.decodeIfPresent(Double.self, forKey: .zoomStep) {
+            zoomStep = v.clamped(to: 0.01...0.3)
         }
         if let v = try? c.decodeIfPresent(Bool.self, forKey: .rightClickEnabled) { rightClickEnabled = v }
         if let v = try? c.decodeIfPresent(Finger.self, forKey: .rightClickFinger) { rightClickFinger = v }

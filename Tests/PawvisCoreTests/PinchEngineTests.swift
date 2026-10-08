@@ -238,4 +238,19 @@ final class PinchEngineTests: XCTestCase {
         let e = feed(nil, frames: 15) // past the 0.30 s grace
         XCTAssertEqual(switcher(e), [.cancel])
     }
+
+    func testTwoHandPinchSpreadZooms() {
+        arm()
+        var e: [GestureEvent] = []
+        for i in 0..<12 {
+            t += 1.0 / 30
+            let spread = 0.15 + Double(i) * 0.02
+            e += engine.process(HandFrame(time: t, hands: [
+                SyntheticHand.pinching([.index], gap: 0.1, wrist: Vec2(0.5 + spread, 0.7), chirality: .right),
+                SyntheticHand.pinching([.index], gap: 0.1, wrist: Vec2(0.5 - spread, 0.7), chirality: .left),
+            ])).events
+        }
+        XCTAssertTrue(e.contains(.zoom(.zoomIn)))
+        XCTAssertEqual(downs(e), [])
+    }
 }

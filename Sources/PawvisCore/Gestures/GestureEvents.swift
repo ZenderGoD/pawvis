@@ -21,6 +21,11 @@ public enum AppSwitcherStep: Equatable, Sendable {
     case cancel
 }
 
+/// One zoom step from the two-hand pinch.
+public enum ZoomDirection: Equatable, Sendable {
+    case zoomIn, zoomOut
+}
+
 /// Discrete output of the gesture engine, consumed by the app's mouse
 /// controller. All positions are screen-normalized ([0,1], top-left origin).
 ///
@@ -59,6 +64,8 @@ public enum GestureEvent: Equatable, Sendable {
     case lookUp
     /// The app switcher's lifecycle; see `AppSwitcherStep`.
     case appSwitcher(AppSwitcherStep)
+    /// Two-hand pinch spread (in) or closed (out) by one step.
+    case zoom(ZoomDirection)
 }
 
 /// Per-hand overlay data: small dots for every detected fingertip.

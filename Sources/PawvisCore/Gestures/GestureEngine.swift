@@ -316,6 +316,7 @@ public final class GestureEngine {
     private var lookUpLatch = PinchLatch()
     private var switcherLatch = PinchLatch()
     private var appSwitcher = AppSwitcherTracker()
+    private var zoom = TwoHandZoom()
     private var dwell = DwellState()
     private var crissCross = CrissCrossState()
     /// EMA of the primary hand's raw camera-space scale; nil until a hand is
@@ -362,6 +363,7 @@ public final class GestureEngine {
         scroll = ScrollState()
         pointerAnchor.reset()
         swipe.reset()
+        zoom.reset()
         dwell = DwellState()
         crissCross = CrissCrossState()
         customDetector.reset()
@@ -460,6 +462,9 @@ public final class GestureEngine {
                                     at: frame.time) {
             events.append(.swipe(fired.0, fired.1))
         }
+        // 4b. Two-hand zoom.
+        events += zoom.update(pinchPoints: zoomPinchPoints(tracked), step: config.zoomStep)
+            .map { .zoom($0) }
 
         // 4½. The criss-cross tracking-off wave watches every tracked hand,
         // armed or not — stopping tracking must not require cursor control.
@@ -486,7 +491,7 @@ public final class GestureEngine {
             // Closing a pinch moves the fingertip: hold the cursor while any
             // pinch is forming (and while scrolling), then hand it back
             // without a jump. A press manages its own pinning (tap window).
-            let hold = press == nil && (pinchApproaching(features) || scroll.active || swipe.isEngaged || appSwitcher.active)
+            let hold = press == nil && (pinchApproaching(features) || scroll.active || swipe.isEngaged || appSwitcher.active || zoom.active)
             if hold {
                 pointerAnchor.freeze(at: cursor ?? pointer.clampedToUnit())
             } else {
@@ -606,7 +611,8 @@ public final class GestureEngine {
                              || crissCross.engaged || sweeping || pointedParked
                              || trainedDwellBlock
                              || pinchCrowded(by: .middle, features) || swipe.isEngaged
-                             || appSwitcher.active || lookUpLatch.engaged
+                             || appSwitcher.active || lookUpLatch.engaged || zoom.active
+                             || otherHandPinching(tracked, primary: primary.slotID)
                              || fingerCurled(.index, features),
                          at: frame.time, events: &events)
             let leftHeld = isHeld(.left)
@@ -617,7 +623,8 @@ public final class GestureEngine {
                              || crissCross.engaged
                              || sweeping || pointedParked || trainedDwellBlock
                              || pinchCrowded(by: .index, features) || swipe.isEngaged
-                             || appSwitcher.active || lookUpLatch.engaged
+                             || appSwitcher.active || lookUpLatch.engaged || zoom.active
+                             || otherHandPinching(tracked, primary: primary.slotID)
                              || fingerCurled(.middle, features),
                          at: frame.time, events: &events)
             updateButton(.middle, state: &middleButton, ratio: middleRatio(features),
@@ -955,6 +962,27 @@ public final class GestureEngine {
     /// A finger curled into the palm is resting, not pinching.
     private func fingerCurled(_ finger: Finger, _ features: HandFeatures?) -> Bool {
         features?.isCurled(finger) == true
+    }
+
+    private func zoomPinchPoints(_ tracked: [TrackedHand]) -> (Vec2, Vec2)? {
+        guard config.zoomEnabled, armed, tracked.count == 2, press == nil else { return nil }
+        let limit = zoom.active ? config.releaseRatio : config.engageRatio
+        let points = tracked.compactMap { th -> Vec2? in
+            guard let f = looseFeatures(of: th.hand),
+                  f.fingersPinched(below: limit).contains(.index) else { return nil }
+            return f.pinchPoint(with: .index)
+        }
+        return points.count == 2 ? (points[0], points[1]) : nil
+    }
+
+    /// The other hand is pinching too: the primary's pinch is half of a zoom,
+    /// not a click.
+    private func otherHandPinching(_ tracked: [TrackedHand], primary: Int) -> Bool {
+        tracked.contains { th in
+            th.slotID != primary
+                && (looseFeatures(of: th.hand)?.fingersPinched(below: config.releaseRatio)
+                    .contains(.index) ?? false)
+        }
     }
 
     private func pinchApproaching(_ features: HandFeatures?) -> Bool {
