@@ -77,7 +77,7 @@ public final class GestureEngine {
                 armFrames = 0
                 disarmFrames = 0
                 switch config.controlTrigger {
-                case .openHand, .gesturesOnly:
+                case .pointer, .gesturesOnly:
                     // The hand on screen never showed the (new) trigger, so
                     // it does not get to keep the cursor — or a press — it
                     // holds. `.gesturesOnly` simply never re-arms.
@@ -162,6 +162,10 @@ public final class GestureEngine {
         var downTime: TimeInterval
         var clickCount: Int
         var dragging = false
+        /// Whether the buttonDown has been posted. A pinch press is held back
+        /// until it is clearly a click, a drag or a long-press, so a pinch that
+        /// grows into the three-tip scroll never clicks.
+        var announced = false
     }
 
     /// One button's hysteresis + debounce state. All three buttons run the
@@ -244,10 +248,10 @@ public final class GestureEngine {
     /// reads as the cursor swimming under a still hand.
     private static let reachLerp = 0.05
 
-    /// Consecutive open-hand frames before the `.openHand` trigger arms
+    /// Consecutive open-hand frames before the `.pointer` trigger arms
     /// (~0.1 s at 30 fps): enough that a hand flashing through the pose in
     /// passing doesn't grab the cursor.
-    private static let triggerArmFrames = 3
+    private static let triggerArmFrames = 4
     /// Consecutive closed-hand frames before control disarms (~0.3 s):
     /// comfortably longer than any click gesture's engage transition, so
     /// closing the hand *into* a click can never drop control mid-gesture.
@@ -304,6 +308,7 @@ public final class GestureEngine {
     private var rightButton = ButtonState()
     private var middleButton = ButtonState()
     private var scroll = ScrollState()
+    private var pointerAnchor = PointerAnchor()
     private var dwell = DwellState()
     private var crissCross = CrissCrossState()
     /// EMA of the primary hand's raw camera-space scale; nil until a hand is
@@ -328,7 +333,7 @@ public final class GestureEngine {
     public func forceRelease(at time: TimeInterval) -> [GestureEvent] {
         var events = pendingEvents
         pendingEvents = []
-        if let p = press {
+        if let p = press, p.announced {
             events.append(.buttonUp(p.button, at: cursor ?? p.downAt, clickCount: p.clickCount))
         }
         press = nil
@@ -344,6 +349,7 @@ public final class GestureEngine {
     public func reset() {
         _ = forceRelease(at: 0)
         scroll = ScrollState()
+        pointerAnchor.reset()
         dwell = DwellState()
         crissCross = CrissCrossState()
         customDetector.reset()
@@ -378,7 +384,7 @@ public final class GestureEngine {
         lastHandTime = frame.time
 
         // 2. Pick the primary (gesture-driving) hand, sticky across frames —
-        // in `.openHand` mode sticky *through the tracking-loss grace*, and
+        // in `.pointer` mode sticky *through the tracking-loss grace*, and
         // past it the trigger is re-checked on whichever hand inherits
         // (see `pickPrimary`).
         guard var primary = pickPrimary(tracked, at: frame.time, events: &events) else {
@@ -405,10 +411,10 @@ public final class GestureEngine {
         // While waiting for the trigger, prefer whichever hand is showing it:
         // a closed hand that got primary first (resting on the desk, say) must
         // not block the deliberately opened one from taking the cursor.
-        if config.controlTrigger == .openHand, !armed,
-           !(armFeatures(of: primary.hand)?.isOpenHand() ?? false),
+        if config.controlTrigger == .pointer, !armed,
+           !(armFeatures(of: primary.hand)?.isPointerPose() ?? false),
            let open = tracked.first(where: { $0.slotID != primary.slotID
-               && (armFeatures(of: $0.hand)?.isOpenHand() ?? false) }) {
+               && (armFeatures(of: $0.hand)?.isPointerPose() ?? false) }) {
             primary = open
             primarySlotID = open.slotID
         }
@@ -453,7 +459,21 @@ public final class GestureEngine {
             // the scroll pose holds it parked, in which case palm travel
             // becomes wheel events instead (vertical, plus horizontal when
             // both axes are enabled).
-            let clamped = pointer.clampedToUnit()
+            // Closing a pinch moves the fingertip: hold the cursor while any
+            // pinch is forming (and while scrolling), then hand it back
+            // without a jump. A press manages its own pinning (tap window).
+            let hold = press == nil && (pinchApproaching(features) || scroll.active)
+            if hold {
+                pointerAnchor.freeze(at: cursor ?? pointer.clampedToUnit())
+            } else {
+                pointerAnchor.unfreeze(raw: pointer, at: frame.time)
+            }
+            if press != nil {
+                pointerAnchor.holdOffset(at: frame.time)
+            } else {
+                pointerAnchor.releaseHold(at: frame.time)
+            }
+            let clamped = pointerAnchor.point(raw: pointer, at: frame.time).clampedToUnit()
             if scroll.active {
                 if let anchor = scroll.anchor {
                     // Deadband against the anchor, like a drag's — per axis:
@@ -475,7 +495,7 @@ public final class GestureEngine {
                             next.x = pointer.x
                             // Hand left (x shrinking) = scroll left (positive
                             // axis-2), mirroring the vertical convention.
-                            deltaX = -travelX
+                            deltaX = config.scrollInvert ? travelX : -travelX
                         }
                     }
                     if deltaX != 0 || deltaY != 0 {
@@ -495,7 +515,15 @@ public final class GestureEngine {
                 // itself doesn't drag the pointer across the screen.
             } else if var p = press {
                 // Tap window then micro-movement suppression (see dragThreshold).
-                if p.dragging || clamped.distance(to: p.downAt) >= dragThreshold(for: p, at: frame.time) {
+                // The press is announced once it is clearly a drag or a
+                // long-press; a quick release announces it on the way up.
+                let wouldDrag = p.dragging
+                    || clamped.distance(to: p.downAt) >= dragThreshold(for: p, at: frame.time)
+                if wouldDrag || frame.time - p.downTime >= config.pressAnnounceDelay {
+                    announce(&p, events: &events)
+                    press = p
+                }
+                if wouldDrag {
                     p.dragging = true
                     press = p
                     // Deadband against the last *emitted* position, which is
@@ -511,6 +539,13 @@ public final class GestureEngine {
                 // fingers don't smear it around. After the press branch —
                 // a press begun upright finishes normally if the hand
                 // droops mid-drag.
+            } else if hold {
+                // Pinned: a pinch is forming. A hand that arrives already
+                // pinching still needs a cursor for its press to land on.
+                if cursor == nil {
+                    cursor = clamped
+                    events.append(.move(to: clamped))
+                }
             } else if cursor.map({ clamped.distance(to: $0) >= config.jitterDeadband / 2 }) ?? true {
                 cursor = clamped
                 events.append(.move(to: clamped))
@@ -545,7 +580,9 @@ public final class GestureEngine {
                          confident: engageConfident(primary.hand),
                          blocked: rightHeld || middleHeld || scroll.active
                              || crissCross.engaged || sweeping || pointedParked
-                             || trainedDwellBlock,
+                             || trainedDwellBlock
+                             || pinchCrowded(by: .middle, features)
+                             || fingerCurled(.index, features),
                          at: frame.time, events: &events)
             let leftHeld = isHeld(.left)
             updateButton(.right, state: &rightButton, ratio: rightRatio(features),
@@ -553,15 +590,15 @@ public final class GestureEngine {
                          confident: rightEngageConfident(primary.hand),
                          blocked: leftHeld || middleHeld || scroll.active
                              || crissCross.engaged
-                             || scrollPoseBlocksDip(of: config.rightClickFinger, features)
-                             || sweeping || pointedParked || trainedDwellBlock,
+                             || sweeping || pointedParked || trainedDwellBlock
+                             || pinchCrowded(by: .index, features)
+                             || fingerCurled(.middle, features),
                          at: frame.time, events: &events)
             updateButton(.middle, state: &middleButton, ratio: middleRatio(features),
                          engage: config.middleEngageRatio, release: config.middleReleaseRatio,
                          confident: middleEngageConfident(primary.hand),
                          blocked: isHeld(.left) || isHeld(.right) || scroll.active
                              || crissCross.engaged
-                             || scrollPoseBlocksDip(of: config.middleClickFinger, features)
                              || sweeping || pointedParked || trainedDwellBlock,
                          at: frame.time, events: &events)
         }
@@ -577,6 +614,12 @@ public final class GestureEngine {
                 || scroll.active || crissCross.engaged || grabParked
                 || pointedParked || trainedDwellBlock || !armed,
             at: frame.time, events: &events)
+
+        // 6¾. A still press whose pointer went missing still long-presses.
+        if var p = press, !p.announced, frame.time - p.downTime >= config.pressAnnounceDelay {
+            announce(&p, events: &events)
+            press = p
+        }
 
         // 7. Fit the interaction box to the hand (auto reach). Last, so the
         // box that mapped this frame is the one the press — if any — began in.
@@ -603,7 +646,7 @@ public final class GestureEngine {
     /// The primary (gesture-driving) hand, sticky across frames — or nil for
     /// a hold frame.
     ///
-    /// In `.openHand` mode, armed, the claim on the cursor belongs to the
+    /// In `.pointer` mode, armed, the claim on the cursor belongs to the
     /// *hand*, not to whichever slot survives: while the armed hand is
     /// missing but inside the tracking-loss grace (with a bystander still
     /// visible, or `handleNoHands` would own the frame), nothing reassigns —
@@ -623,7 +666,7 @@ public final class GestureEngine {
         if let id = primarySlotID, let match = tracked.first(where: { $0.slotID == id }) {
             return match
         }
-        if config.controlTrigger == .openHand, armed, let id = primarySlotID,
+        if config.controlTrigger == .pointer, armed, let id = primarySlotID,
            let lastSeen = slots.first(where: { $0.id == id })?.lastSeen,
            time - lastSeen <= config.trackingLossGrace {
             return nil // the armed hand may be right back: hold, never flap
@@ -631,7 +674,7 @@ public final class GestureEngine {
         let primary = tracked.max(by: { $0.hand.confidence < $1.hand.confidence })!
         let inherited = primarySlotID != nil
         primarySlotID = primary.slotID
-        if inherited, config.controlTrigger == .openHand, armed {
+        if inherited, config.controlTrigger == .pointer, armed {
             // The grace just expired: the departed hand's press releases
             // where it was held, and its click chain and half-run button
             // debounces go with it. Inheriting the slot is not opting in —
@@ -640,7 +683,7 @@ public final class GestureEngine {
             events += forceRelease(at: time)
             armFrames = 0
             disarmFrames = 0
-            if armFeatures(of: primary.hand)?.isOpenHand() != true {
+            if armFeatures(of: primary.hand)?.isPointerPose() != true {
                 armed = false
             }
         }
@@ -662,7 +705,7 @@ public final class GestureEngine {
                      minJointConfidence: max(config.minJointConfidence, Self.engageConfidenceFloor))
     }
 
-    /// The arm/disarm state machine for `.openHand`: an open hand held
+    /// The arm/disarm state machine for `.pointer`: an open hand held
     /// `triggerArmFrames` arms cursor control; a closed hand (3+ fingers
     /// curled) held `triggerDisarmFrames` parks it again. Arming reads the
     /// hand through `armFeatures` — engage-grade joint confidence plus the
@@ -674,7 +717,7 @@ public final class GestureEngine {
     /// (Clicks themselves are deliberately NOT gated on openness — see
     /// AGENTS.md; only the *arming* of cursor control is.)
     private func updateTrigger(_ features: HandFeatures?, hand: Hand) {
-        guard config.controlTrigger == .openHand else {
+        guard config.controlTrigger == .pointer else {
             // `.anyHand` is always armed; `.gesturesOnly` never is — the
             // hand is a remote for the custom gestures, never a mouse.
             armed = config.controlTrigger == .anyHand
@@ -690,8 +733,8 @@ public final class GestureEngine {
         if armed {
             armFrames = 0
             let pressing = press != nil || leftButton.engaged || rightButton.engaged
-                || middleButton.engaged
-            guard !pressing, features.curledFingerCount() >= 3 else {
+                || middleButton.engaged || scroll.active
+            guard !pressing, isLettingGo(features) else {
                 disarmFrames = 0
                 return
             }
@@ -705,7 +748,7 @@ public final class GestureEngine {
             middleButton = ButtonState()
         } else {
             disarmFrames = 0
-            guard armFeatures(of: hand)?.isOpenHand() == true else {
+            guard armFeatures(of: hand)?.isPointerPose() == true else {
                 armFrames = 0
                 return
             }
@@ -721,6 +764,17 @@ public final class GestureEngine {
     /// Neutral or unreadable frames hold the state (never flap it) — a
     /// drumming pointed hand passes through the neutral band at the top of
     /// every lift.
+    /// The deliberate let-go: a fist. `isClosedHand` alone (tips near the
+    /// palm on average) also reads a pointing hand — three curled fingers
+    /// outweigh the raised index — so it only counts with the index down and
+    /// no pinch forming.
+    private func isLettingGo(_ features: HandFeatures) -> Bool {
+        if features.isFist() { return true }
+        return features.isClosedHand()
+            && features.isExtended(.index) != true
+            && features.fingersPinched(below: config.releaseRatio + config.pinchApproachMargin).isEmpty
+    }
+
     private func updatePointedPose(_ features: HandFeatures?) {
         guard let orientation = features?.wiggleOrientation() else { return }
         let toggling = (orientation == .pointed) != pointedParked
@@ -741,7 +795,7 @@ public final class GestureEngine {
     /// finger's dip differential. nil (a joint below `minJointConfidence`)
     /// holds the current state, as it always has.
     private func clickRatio(_ features: HandFeatures?) -> Double? {
-        features?.indexTapRatio()
+        features?.pinchRatio(to: .index)
     }
 
     /// The landmark that drives the cursor, per `config.pointerSource`. The
@@ -757,8 +811,7 @@ public final class GestureEngine {
     /// Whether every joint the click ratio depends on is tracked confidently
     /// enough to *start* a press. Consulted only on the engage side.
     private func engageConfident(_ hand: Hand) -> Bool {
-        // The differential needs both fingers' tip and knuckle.
-        [HandJoint.indexTip, .indexMCP, .middleTip, .middleMCP].allSatisfy {
+        [HandJoint.thumbTip, .indexTip].allSatisfy {
             hand.confidence(for: $0) >= Self.engageConfidenceFloor
         }
     }
@@ -774,7 +827,9 @@ public final class GestureEngine {
     /// Whether the palm is currently travelling too fast for a press to
     /// begin. Sampled from the same smoothed pointer the cursor rides.
     private func palmSweeping(_ features: HandFeatures?, at time: TimeInterval) -> Bool {
-        guard let point = pointerPoint(features) else { return false }
+        // The palm, not the pointer landmark: with the index-tip pointer the
+        // pinch itself moves the pointer fast, and must not read as a sweep.
+        guard let point = features?.pointerPoint(.palmCenter) else { return false }
         defer { lastPalmSample = (point, time) }
         guard let last = lastPalmSample, time > last.time, time - last.time <= 0.2 else {
             return false
@@ -795,8 +850,9 @@ public final class GestureEngine {
             scroll = ScrollState()
             return
         }
-        guard press == nil, !leftButton.engaged, !rightButton.engaged,
-              !middleButton.engaged else {
+        // An announced press owns the hand; an unannounced one may still turn
+        // out to be the first finger of the scroll pinch.
+        if let p = press, p.announced {
             scroll.engageFrames = 0
             return
         }
@@ -806,9 +862,10 @@ public final class GestureEngine {
             scroll.releaseFrames = 0
             return
         }
+        let both: Set<Finger> = [.index, .middle]
         if scroll.active {
             scroll.engageFrames = 0
-            guard !features.isScrollPoseHeld() else {
+            guard !both.isSubset(of: features.fingersPinched(below: config.releaseRatio)) else {
                 scroll.releaseFrames = 0
                 return
             }
@@ -817,30 +874,37 @@ public final class GestureEngine {
             scroll = ScrollState()
         } else {
             scroll.releaseFrames = 0
-            guard features.isScrollPose() else {
+            guard both.isSubset(of: features.fingersPinched(below: config.engageRatio)) else {
                 scroll.engageFrames = 0
                 return
             }
             scroll.engageFrames += 1
             guard scroll.engageFrames >= config.pinchDebounceFrames else { return }
+            // The pinch that started first was never announced: drop it
+            // silently. Its button stays engaged, so it can't re-fire until
+            // the fingers open.
+            press = nil
             scroll = ScrollState(active: true) // anchor seeds from the next pointer
         }
     }
 
-    /// With scroll on, a click finger that is *half the scroll pose* (middle
-    /// or ring) gets one extra engage guard: the pose's other folding finger
-    /// must still be extended. Folding middle + ring together into a scroll
-    /// can transiently read as one of them dipping ahead of its tap
-    /// reference; a genuine dip keeps the rest of the hand up. Engage only —
-    /// a held button still releases normally. The right and middle buttons
-    /// share this guard, each asking about its own configured finger.
-    private func scrollPoseBlocksDip(of finger: Finger, _ features: HandFeatures?) -> Bool {
-        guard config.scrollEnabled, let features else { return false }
-        switch finger {
-        case .middle: return features.isExtended(.ring) != true
-        case .ring: return features.isExtended(.middle) != true
-        case .index, .little: return false
-        }
+    /// The other finger of the three-tip scroll pinch is closing too: neither
+    /// button may engage, so the scroll pinch wins (curled fingers excluded —
+    /// see `fingersPinched`).
+    private func pinchCrowded(by other: Finger, _ features: HandFeatures?) -> Bool {
+        features?.fingersPinched(below: config.releaseRatio).contains(other) ?? false
+    }
+
+    /// A finger curled into the palm is resting, not pinching.
+    private func fingerCurled(_ finger: Finger, _ features: HandFeatures?) -> Bool {
+        features?.isCurled(finger) == true
+    }
+
+    private func pinchApproaching(_ features: HandFeatures?) -> Bool {
+        guard let features else { return false }
+        return !features.fingersPinched(
+            below: config.releaseRatio + config.pinchApproachMargin)
+            .intersection([.index, .middle, .ring]).isEmpty
     }
 
     // MARK: - Dwell click
@@ -1052,7 +1116,7 @@ public final class GestureEngine {
     /// has one. nil holds the current state, exactly as the left ratio does.
     private func rightRatio(_ features: HandFeatures?) -> Double? {
         guard let features, let finger = activeRightClickFinger else { return nil }
-        return features.fingerTapRatio(finger)
+        return features.pinchRatio(to: finger)
     }
 
     /// The right-click differential's own engage-side confidence gate: the
@@ -1069,10 +1133,8 @@ public final class GestureEngine {
     /// a collision with the active right-click finger yields to right-click
     /// (it was there first) rather than letting one dip race two buttons.
     private var activeMiddleClickFinger: Finger? {
-        guard config.middleClickEnabled else { return nil }
-        guard config.middleClickFinger != .index,
-              config.middleClickFinger != activeRightClickFinger else { return nil }
-        return config.middleClickFinger
+        // The pinch scheme has no middle button: thumb–middle is right-click.
+        nil
     }
 
     /// The dip differential the middle button thresholds. nil holds the
@@ -1092,8 +1154,7 @@ public final class GestureEngine {
     /// A dip differential's engage-side confidence gate: the dipping
     /// finger's tip and knuckle plus its reference neighbor's.
     private func dipEngageConfident(_ finger: Finger, _ hand: Hand) -> Bool {
-        let reference = HandFeatures.tapReference(for: finger)
-        return [finger.tip, finger.mcp, reference.tip, reference.mcp].allSatisfy {
+        [HandJoint.thumbTip, finger.tip].allSatisfy {
             hand.confidence(for: $0) >= Self.engageConfidenceFloor
         }
     }
@@ -1195,14 +1256,21 @@ public final class GestureEngine {
            lastUpClickCount < 3 { // after a triple, the chain restarts at 1
             clickCount = lastUpClickCount + 1
         }
+        // Not announced yet: see `PressState.announced`.
         press = PressState(button: button, downAt: pos, downTime: time, clickCount: clickCount)
-        events.append(.buttonDown(button, at: pos, clickCount: clickCount))
+    }
+
+    private func announce(_ p: inout PressState, events: inout [GestureEvent]) {
+        guard !p.announced else { return }
+        p.announced = true
+        events.append(.buttonDown(p.button, at: p.downAt, clickCount: p.clickCount))
     }
 
     private func endPress(_ button: MouseButton, at time: TimeInterval,
                           events: inout [GestureEvent]) {
-        guard let p = press, p.button == button else { return }
+        guard var p = press, p.button == button else { return }
         let pos = cursor ?? p.downAt
+        announce(&p, events: &events)
         events.append(.buttonUp(button, at: pos, clickCount: p.clickCount))
         if button == .left {
             // A right click in the middle of a double-click must neither chain
@@ -1249,7 +1317,7 @@ public final class GestureEngine {
             // The hand is genuinely gone: the next one sizes the auto box from
             // its own scale rather than inheriting this one's.
             smoothedHandScale = nil
-            if config.controlTrigger == .openHand {
+            if config.controlTrigger == .pointer {
                 // …and it must show the trigger again to take the cursor back.
                 armed = false
                 armFrames = 0

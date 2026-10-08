@@ -335,7 +335,7 @@ private struct TrackingSettingsTab: View {
                 .pickerStyle(.radioGroup)
             }
 
-            if store.settings.gestures.controlTrigger == .openHand {
+            if store.settings.gestures.controlTrigger == .pointer {
                 LabeledSlider(
                     label: "Open-hand strictness",
                     caption: "How unmistakably open your hand must be to take the cursor. Right: fingers fully extended, well clear of the palm — fewer accidental grabs. Left: a looser hand qualifies sooner.",
@@ -391,7 +391,7 @@ private struct TrackingSettingsTab: View {
 
     private var triggerCaption: String {
         switch store.settings.gestures.controlTrigger {
-        case .openHand:
+        case .pointer:
             return "Your hands are tracked whenever tracking is on, but the cursor only follows after you show an open hand — all four fingers up, thumb free. Close your hand into a fist for a moment — or take it out of view — to park the cursor again. A click or drag in progress never lets go, and the claw dims while control is parked."
         case .anyHand:
             return "Any hand the camera sees moves the cursor immediately — no trigger gesture."

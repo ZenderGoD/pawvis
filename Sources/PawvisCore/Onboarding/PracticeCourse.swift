@@ -86,7 +86,7 @@ public enum PracticeCourse {
     public static func lessons(for config: GestureConfig) -> [PracticeLesson] {
         guard config.controlTrigger != .gesturesOnly else { return [] }
         var lessons: [PracticeLesson] = []
-        if config.controlTrigger == .openHand { lessons.append(.takeControl) }
+        if config.controlTrigger == .pointer { lessons.append(.takeControl) }
         lessons += [.move, .click, .drag]
         if config.scrollEnabled { lessons.append(.scroll) }
         if config.rightClickEnabled { lessons.append(.rightClick) }

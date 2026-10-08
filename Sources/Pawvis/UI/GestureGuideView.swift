@@ -64,7 +64,7 @@ struct GestureGuideView: View {
 
     private var pointingRows: [Row] {
         var rows: [Row] = []
-        if store.settings.gestures.controlTrigger == .openHand {
+        if store.settings.gestures.controlTrigger == .pointer {
             rows.append(Row(
                 symbol: "hand.raised.fill",
                 panel: "full-take-control",

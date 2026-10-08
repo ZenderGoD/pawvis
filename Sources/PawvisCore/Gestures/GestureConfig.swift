@@ -4,11 +4,10 @@ import Foundation
 /// always runs while enabled — this gates only whether the hand may move the
 /// cursor and click.
 public enum ControlTrigger: String, Codable, CaseIterable, Sendable {
-    /// Show an open hand — all four fingers extended, thumb free — to take
-    /// control; close the hand into a fist for a moment to let go. Keeps a
-    /// hand that is merely visible (resting, typing, gesturing) from dragging
-    /// the cursor around. Default.
-    case openHand
+    /// Raise your index finger to take control; close the hand into a fist
+    /// for a moment to let go. Keeps a hand that is merely visible (resting,
+    /// typing) from dragging the cursor around. Default.
+    case pointer
     /// Any tracked hand controls the cursor immediately (the original
     /// behavior).
     case anyHand
@@ -19,7 +18,7 @@ public enum ControlTrigger: String, Codable, CaseIterable, Sendable {
 
     public var displayName: String {
         switch self {
-        case .openHand: return "Open hand"
+        case .pointer: return "Index finger up"
         case .anyHand: return "Any detected hand"
         case .gesturesOnly: return "Never — custom gestures only"
         }
@@ -54,34 +53,21 @@ public enum ReachMode: String, Codable, CaseIterable, Sendable {
 /// slot-tracking defaults come from sporecaster's tuned values.
 public struct GestureConfig: Codable, Equatable, Sendable {
     // MARK: Control trigger
-    /// What arms cursor control: `.openHand` requires showing an open hand
+    /// What arms cursor control: `.pointer` requires showing an open hand
     /// before the cursor follows; `.anyHand` follows any tracked hand.
-    public var controlTrigger: ControlTrigger = .openHand
+    public var controlTrigger: ControlTrigger = .pointer
 
     // MARK: Click detection
-    /// Scale for a *finger dip* ratio: the tip→knuckle differential idles
-    /// near 1.0 and drops to ~0.5 when the finger taps down (0.45 × 1.5 =
-    /// 0.675 at the default slider position). Shared by the index-tap left
-    /// button and the right-click dip, so both buttons stay on the same
-    /// sensitivity slider.
-    public static let dipEngageFactor = 1.5
-    /// The sensitivity slider (the name predates the index-tap model — this
-    /// was once a raw thumb–index pinch distance, and keeping the key keeps
-    /// everyone's saved tuning). Lower = the finger must dip further before a
-    /// click fires.
-    public var pinchEngageRatio: Double = 0.45
-    /// How much past the engage threshold the ratio must recover to release.
-    /// Deliberately small so engaging and releasing feel like the same
-    /// distance; just enough band remains to stop boundary chatter, and
-    /// smoothing and the debounce handle the rest.
-    public var pinchReleaseHysteresis: Double = 0.08
-    /// The release threshold tracks the engage threshold (and therefore the
-    /// sensitivity slider).
-    public var pinchReleaseRatio: Double { pinchEngageRatio + pinchReleaseHysteresis }
-    /// What the engine compares the index-tap differential against: the
-    /// slider scaled into the dip's range.
-    public var engageRatio: Double { pinchEngageRatio * Self.dipEngageFactor }
-    /// Release tracks engage by the same hysteresis.
+    /// Thumb-tip to fingertip distance, in hand scales, below which a pinch
+    /// engages (the Sensitivity slider; the key predates the pinch scheme).
+    /// Higher = a looser pinch clicks.
+    public var pinchEngageRatio: Double = 0.35
+    /// How much past the engage threshold the ratio must recover to release:
+    /// enough band to stop boundary chatter while the tips hover apart.
+    public var pinchReleaseHysteresis: Double = 0.12
+    /// What the engine compares the thumb–index pinch ratio against.
+    public var engageRatio: Double { pinchEngageRatio }
+    /// Release tracks engage by the hysteresis.
     public var releaseRatio: Double { engageRatio + pinchReleaseHysteresis }
     /// Consecutive frames past a threshold before the transition fires, in
     /// *both* directions. sporecaster needed none on MediaPipe; Vision's
@@ -96,12 +82,12 @@ public struct GestureConfig: Codable, Equatable, Sendable {
     /// use, and dropping it barely disturbs the rest of the hand — but it
     /// can never be the finger already pressing the left button, so setting
     /// this to `.index` simply turns right-click off.
-    public var rightClickFinger: Finger = .little
+    public var rightClickFinger: Finger = .middle
     /// The right-click dip rides the same sensitivity slider and dip factor
     /// as the left button.
-    public var rightEngageRatio: Double { pinchEngageRatio * Self.dipEngageFactor }
+    public var rightEngageRatio: Double { engageRatio }
     /// Release tracks engage by the same hysteresis as the left button.
-    public var rightReleaseRatio: Double { rightEngageRatio + pinchReleaseHysteresis }
+    public var rightReleaseRatio: Double { releaseRatio }
 
     // MARK: Middle click
     /// Dip a third finger to press the middle button. Off by default — two
@@ -114,9 +100,9 @@ public struct GestureConfig: Codable, Equatable, Sendable {
     public var middleClickFinger: Finger = .ring
     /// The middle-click dip rides the same sensitivity slider and dip factor
     /// as the other two buttons.
-    public var middleEngageRatio: Double { pinchEngageRatio * Self.dipEngageFactor }
+    public var middleEngageRatio: Double { engageRatio }
     /// Release tracks engage by the same hysteresis as the other buttons.
-    public var middleReleaseRatio: Double { middleEngageRatio + pinchReleaseHysteresis }
+    public var middleReleaseRatio: Double { releaseRatio }
 
     // MARK: Scroll
     /// Fold the middle and ring fingers in — index and little stay up — and
@@ -129,7 +115,7 @@ public struct GestureConfig: Codable, Equatable, Sendable {
     /// inverted.
     public var scrollInvert: Bool = false
     /// Whether sideways hand travel scrolls too. Vertical-only by default.
-    public var scrollAxes: ScrollAxes = .vertical
+    public var scrollAxes: ScrollAxes = .both
     /// Screen-heights (or -widths) of content scrolled per screen-height
     /// (or -width) of hand travel — the Scroll speed slider. The engine
     /// emits normalized deltas; the app's posting layer applies this gain.
@@ -139,6 +125,17 @@ public struct GestureConfig: Codable, Equatable, Sendable {
     /// values into it, so a hand-edited settings file can't post glacial or
     /// screen-length wheel steps.
     public static let scrollGainRange: ClosedRange<Double> = 0.5...5.0
+
+    // MARK: Pinch approach
+    /// The cursor freezes while any (uncurled) fingertip is within
+    /// `releaseRatio + pinchApproachMargin` of the thumb, so closing a pinch
+    /// can't drag the cursor off its target. See `PointerAnchor`.
+    public var pinchApproachMargin: Double = 0.20
+
+    /// How long a pinch press waits before its mouse-down is posted, unless
+    /// it is released (a click) or dragged first. The window in which a pinch
+    /// can still grow into the three-tip scroll pinch without clicking.
+    public var pressAnnounceDelay: TimeInterval = 0.30
 
     // MARK: Dwell click
     /// Click by holding still: with cursor control armed and no button down,
@@ -191,7 +188,7 @@ public struct GestureConfig: Codable, Equatable, Sendable {
     /// fingertip sources are more direct but wobble whenever a finger dips,
     /// so they suit control styles whose clicks move no fingers — dwell
     /// clicking above all.
-    public var pointerSource: PointerSource = .palmCenter
+    public var pointerSource: PointerSource = .indexTip
     /// sporecaster's landmark tuning, applied to every joint. Vision is noisier
     /// than MediaPipe, so this is the floor for smoothing, not the ceiling.
     public var smoothing: OneEuroFilter.Params = .landmark
@@ -221,6 +218,7 @@ public struct GestureConfig: Codable, Equatable, Sendable {
     enum CodingKeys: String, CodingKey {
         case controlTrigger
         case pinchEngageRatio, pinchReleaseHysteresis, pinchDebounceFrames
+        case pinchApproachMargin, pressAnnounceDelay
         case rightClickEnabled, rightClickFinger
         case middleClickEnabled, middleClickFinger
         case scrollEnabled, scrollInvert, scrollAxes, scrollGain
@@ -253,7 +251,7 @@ public struct GestureConfig: Codable, Equatable, Sendable {
             // This is the reproduced bug: unclamped, 5.0 makes engageRatio
             // (×1.5) exceed any real hand's idle ratio, so every hand reads
             // as already-clicked, and releaseRatio becomes unreachable.
-            pinchEngageRatio = v.clamped(to: 0.30...0.60)
+            pinchEngageRatio = v.clamped(to: 0.20...0.60)
         }
         if let v = try? c.decodeIfPresent(Double.self, forKey: .pinchReleaseHysteresis) {
             // No slider. `pinchReleaseRatio` = engage + this, and it must
@@ -261,7 +259,7 @@ public struct GestureConfig: Codable, Equatable, Sendable {
             // engage slider's max (0.90) — the same "unreachable release"
             // hazard as pinchEngageRatio, one field over. 0 is a legal
             // (if chattery) floor; 0.2 keeps the worst case at 1.10.
-            pinchReleaseHysteresis = v.clamped(to: 0...0.2)
+            pinchReleaseHysteresis = v.clamped(to: 0...0.3)
         }
         if let v = try? c.decodeIfPresent(Int.self, forKey: .pinchDebounceFrames) {
             // No slider (fixed at 2). Must stay ≥ 1: "0 or negative disables
@@ -270,6 +268,12 @@ public struct GestureConfig: Codable, Equatable, Sendable {
             // silently disable clicking, scrolling and the criss-cross wave
             // in the other direction (frame counts that can never accrue).
             pinchDebounceFrames = v.clamped(to: 1...10)
+        }
+        if let v = try? c.decodeIfPresent(Double.self, forKey: .pinchApproachMargin) {
+            pinchApproachMargin = v.clamped(to: 0...0.5)
+        }
+        if let v = try? c.decodeIfPresent(TimeInterval.self, forKey: .pressAnnounceDelay) {
+            pressAnnounceDelay = v.clamped(to: 0...0.6)
         }
         if let v = try? c.decodeIfPresent(Bool.self, forKey: .rightClickEnabled) { rightClickEnabled = v }
         if let v = try? c.decodeIfPresent(Finger.self, forKey: .rightClickFinger) { rightClickFinger = v }

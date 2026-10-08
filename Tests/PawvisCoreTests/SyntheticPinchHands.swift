@@ -8,10 +8,11 @@ extension SyntheticHand {
     /// Index up, middle/ring/little curled, thumb out to the side: the
     /// pointing pose that arms and moves the cursor.
     static func pointing(wrist: Vec2 = Vec2(0.5, 0.7), scale: Double = 0.15,
-                         chirality: Hand.Chirality = .right) -> Hand {
+                         chirality: Hand.Chirality = .right,
+                         confidence: Double = 1.0) -> Hand {
         build(pose: Pose(fingerDirs: relaxedDirs, curled: [.middle, .ring, .little],
                          thumbTipOffset: thumbExtendedOffset),
-              wrist: wrist, scale: scale, chirality: chirality)
+              wrist: wrist, scale: scale, chirality: chirality, confidence: confidence)
     }
 
     /// The pointing hand with the thumb tip in every listed finger's tip

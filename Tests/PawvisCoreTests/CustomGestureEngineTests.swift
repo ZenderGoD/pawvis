@@ -15,6 +15,10 @@ final class CustomGestureEngineTests: XCTestCase {
         config.mirrorCamera = false
         config.smoothing = OneEuroFilter.Params(minCutoff: 1e9, beta: 0, dCutoff: 1e9)
         config.controlTrigger = .anyHand
+        // Positions here are computed from the palm; the index-tip pointer
+        // has its own tests (PinchEngineTests).
+        config.pointerSource = .palmCenter
+        config.pressAnnounceDelay = 0 // mouse-down on the press frame
         engine = GestureEngine(config: config)
     }
 
@@ -91,20 +95,20 @@ final class CustomGestureEngineTests: XCTestCase {
         var t = 0.0
         var wrist = Vec2(0.2, 0.6)
         for _ in 0..<4 {
-            _ = engine.process(HandFrame(time: t, hands: [SyntheticHand.mouseTap(indexDown: false, wrist: wrist)]))
+            _ = engine.process(HandFrame(time: t, hands: [SyntheticHand.pointing(wrist: wrist)]))
             t += 1.0 / 30
         }
         var sweeping: [GestureEvent] = []
         for _ in 0..<8 { // index dipped the whole way through a fast sweep
             wrist = wrist + Vec2(0.05, 0)
-            sweeping += engine.process(HandFrame(time: t, hands: [SyntheticHand.mouseTap(indexDown: true, wrist: wrist)])).events
+            sweeping += engine.process(HandFrame(time: t, hands: [SyntheticHand.pinching([.index], gap: 0.1, wrist: wrist)])).events
             t += 1.0 / 30
         }
         XCTAssertFalse(sweeping.contains { if case .buttonDown = $0 { return true } else { return false } },
                        "no press may begin mid-sweep")
         var settled: [GestureEvent] = []
         for _ in 0..<4 { // hand stops, dip still held: now it's a real press
-            settled += engine.process(HandFrame(time: t, hands: [SyntheticHand.mouseTap(indexDown: true, wrist: wrist)])).events
+            settled += engine.process(HandFrame(time: t, hands: [SyntheticHand.pinching([.index], gap: 0.1, wrist: wrist)])).events
             t += 1.0 / 30
         }
         XCTAssertTrue(settled.contains { if case .buttonDown = $0 { return true } else { return false } },
@@ -129,7 +133,7 @@ final class CustomGestureEngineTests: XCTestCase {
             t += 1.0 / 30
         }
         for _ in 0..<8 { // a held index dip: would click
-            events += engine.process(HandFrame(time: t, hands: [SyntheticHand.mouseTap(indexDown: true, wrist: wrist)])).events
+            events += engine.process(HandFrame(time: t, hands: [SyntheticHand.pinching([.index], gap: 0.1, wrist: wrist)])).events
             t += 1.0 / 30
         }
         for _ in 0..<15 { // the bound gesture still works
@@ -324,7 +328,7 @@ final class CustomGestureEngineTests: XCTestCase {
         // finger IS the click gesture to the mouse machinery. With trained
         // priority on, the click that slips in before recognition must not
         // cancel the match — the trained gesture still fires.
-        func dip() -> Hand { SyntheticHand.mouseTap(indexDown: true) }
+        func dip() -> Hand { SyntheticHand.pinching([.index], gap: 0.1) }
         let recorder = TakeRecorder()
         var takes: [GestureTake] = []
         for _ in 0..<3 {
