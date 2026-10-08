@@ -1,0 +1,620 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Pawvis: touch-free hand control for your Mac</title>
+  <meta name="description" content="Pawvis turns your webcam into a touch-free pointing device: raise your hand in the air and the cursor follows, dip a finger to click, fold two fingers to scroll. All processing 100% on-device.">
+  <link rel="canonical" href="https://pawvis.app/">
+  <meta name="theme-color" content="#0B0912">
+
+  <!-- Open Graph / Twitter -->
+  <meta property="og:type" content="website">
+  <meta property="og:site_name" content="Pawvis">
+  <meta property="og:title" content="Pawvis: touch-free hand control for your Mac">
+  <meta property="og:description" content="A mouse made of thin air: raise your hand and the cursor follows, dip a finger to click. Hand tracking runs entirely on your own machine.">
+  <meta property="og:url" content="https://pawvis.app/">
+  <meta property="og:image" content="https://pawvis.app/banner.png">
+  <meta property="og:image:width" content="1200">
+  <meta property="og:image:height" content="630">
+  <meta property="og:image:alt" content="Pawvis: a mouse made of thin air. Your hand is the cursor.">
+  <meta name="twitter:card" content="summary_large_image">
+  <meta name="twitter:title" content="Pawvis: touch-free hand control for your Mac">
+  <meta name="twitter:description" content="A mouse made of thin air. Your hand is the cursor. Everything on-device.">
+  <meta name="twitter:image" content="https://pawvis.app/banner.png">
+
+  <!-- Icons -->
+  <link rel="icon" type="image/png" sizes="64x64" href="assets/favicon-64.png">
+  <link rel="apple-touch-icon" href="assets/apple-touch-icon.png">
+
+  <!-- Self-hosted fonts: preload the display face, declare the rest in CSS -->
+  <link rel="preload" href="assets/fonts/bricolage-grotesque-var-latin.woff2" as="font" type="font/woff2" crossorigin>
+  <link rel="preload" href="assets/fonts/instrument-serif-italic-latin.woff2" as="font" type="font/woff2" crossorigin>
+  <link rel="stylesheet" href="site.css">
+  <script>document.documentElement.classList.add('js');</script>
+
+  <!-- Google tag (gtag.js) -->
+  <script async src="https://www.googletagmanager.com/gtag/js?id=G-FPVSRRZQTY"></script>
+  <script>
+    window.dataLayer = window.dataLayer || [];
+    function gtag(){dataLayer.push(arguments);}
+    gtag('js', new Date());
+
+    gtag('config', 'G-FPVSRRZQTY');
+  </script>
+</head>
+<body>
+
+<a class="skip-link" href="#main">Skip to content</a>
+
+<!-- ============================================================ NAV -->
+<header class="nav" id="nav">
+  <div class="nav-inner">
+    <a class="wordmark" href="#top" aria-label="Pawvis, back to top">
+      <img src="assets/icon-512.png" alt="" width="512" height="512" aria-hidden="true">
+      <span>Pawvis</span>
+    </a>
+    <nav class="nav-links" aria-label="Sections">
+      <a href="#gestures">Gestures</a>
+      <a href="#voice">Voice</a>
+      <a href="#privacy">Privacy</a>
+      <a href="#faq">FAQ</a>
+      <a href="#install">Install</a>
+    </nav>
+    <div class="nav-actions">
+      <a class="icon-link" href="https://github.com/alexandriax/pawvis" aria-label="Pawvis on GitHub">
+        <svg viewBox="0 0 16 16" width="20" height="20" aria-hidden="true" fill="currentColor"><path d="M8 0C3.58 0 0 3.58 0 8c0 3.54 2.29 6.53 5.47 7.59.4.07.55-.17.55-.38 0-.19-.01-.82-.01-1.49-2.01.37-2.53-.49-2.69-.94-.09-.23-.48-.94-.82-1.13-.28-.15-.68-.52-.01-.53.63-.01 1.08.58 1.23.82.72 1.21 1.87.87 2.33.66.07-.52.28-.87.51-1.07-1.78-.2-3.64-.89-3.64-3.95 0-.87.31-1.59.82-2.15-.08-.2-.36-1.02.08-2.12 0 0 .67-.21 2.2.82.64-.18 1.32-.27 2-.27.68 0 1.36.09 2 .27 1.53-1.04 2.2-.82 2.2-.82.44 1.1.16 1.92.08 2.12.51.56.82 1.27.82 2.15 0 3.07-1.87 3.75-3.65 3.95.29.25.54.73.54 1.48 0 1.07-.01 1.93-.01 2.2 0 .21.15.46.55.38A8.01 8.01 0 0 0 16 8c0-4.42-3.58-8-8-8Z"/></svg>
+      </a>
+      <a class="btn btn-primary btn-sm" href="https://github.com/alexandriax/pawvis/releases/latest/download/Pawvis.zip">Download</a>
+    </div>
+  </div>
+</header>
+
+<main id="main">
+
+<!-- ============================================================ HERO -->
+<section class="hero" id="top" aria-labelledby="hero-h">
+  <div class="hero-glow" aria-hidden="true"></div>
+  <div class="container hero-inner">
+    <div class="hero-top" data-reveal>
+      <p class="eyebrow mono">Touch-free hand control for macOS</p>
+      <a class="ph-badge" href="https://www.producthunt.com/products/pawvis?embed=true&amp;utm_source=badge-featured&amp;utm_medium=badge&amp;utm_campaign=badge-pawvis" target="_blank" rel="noopener noreferrer">
+        <img src="assets/ph-badge.svg"
+             alt="Pawvis - Open-source local webcam hand-tracked mouse + voice control | Product Hunt"
+             width="250" height="54">
+      </a>
+    </div>
+    <h1 id="hero-h" data-reveal>
+      A mouse made of <em class="serif grad">thin air</em>.<br>
+      Your <em class="serif grad">hand</em> is the cursor.
+    </h1>
+    <p class="hero-sub" data-reveal>
+      Pawvis reads your hand through the webcam: raise it and the cursor
+      follows, dip a finger to click, fold two fingers to scroll. Train
+      gestures of your own to fire any shortcut, app, or command. Nothing to
+      touch, no frame ever leaves your Mac.
+    </p>
+    <div class="cta-row" data-reveal>
+      <a class="btn btn-primary" href="https://github.com/alexandriax/pawvis/releases/latest/download/Pawvis.zip">
+        <svg viewBox="0 0 16 16" width="16" height="16" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M8 2v8m0 0 3.2-3.2M8 10 4.8 6.8M2.5 13.5h11"/></svg>
+        Download for macOS
+      </a>
+      <a class="btn btn-ghost" href="https://github.com/alexandriax/pawvis">View on GitHub</a>
+      <a class="btn btn-ghost btn-video" href="https://www.youtube.com/watch?v=xDQwwXdeuUs"
+         target="_blank" rel="noopener noreferrer">Demo Video</a>
+    </div>
+    <p class="meta-line mono" data-reveal>Signed &amp; notarized&nbsp;&nbsp;·&nbsp;&nbsp;macOS 14+&nbsp;&nbsp;·&nbsp;&nbsp;Free &amp; open source (MIT)</p>
+
+    <figure class="hero-media" id="heroMedia" data-reveal>
+      <div class="screen-frame">
+        <a class="film" href="https://www.youtube.com/watch?v=xDQwwXdeuUs"
+           target="_blank" rel="noopener noreferrer">
+          <!-- The loop is the film's own point + click-and-drag scenes,
+               cut wipe-to-wipe (scripts/demo-video/hero_loop.sh), so the
+               page shows the product doing its job before anyone clicks.
+               Muted and self-hosted; site.js starts it only when motion is
+               welcome, so reduced-motion (and no-JS) visitors keep the
+               still cover this replaces. The full film lives on YouTube —
+               this cover and the button below both open it in a new tab,
+               so nothing reaches youtube.com from this page itself. -->
+          <video id="heroLoop" muted playsinline loop preload="metadata"
+                 poster="assets/demo-cover.jpg" width="1280" height="720"
+                 src="assets/hero-loop.mp4"
+                 aria-label="A hand raised at the webcam moves the claw cursor, then dips a finger to click and drag — looping silently. The full demo film opens on YouTube."></video>
+          <span class="visually-hidden">Watch the demo film on YouTube (opens in a new tab)</span>
+        </a>
+      </div>
+      <div class="cta-row cta-center film-cta">
+        <a class="btn btn-ghost" href="https://www.youtube.com/watch?v=xDQwwXdeuUs"
+           target="_blank" rel="noopener noreferrer">
+          <svg viewBox="0 0 16 16" width="16" height="16" aria-hidden="true" fill="currentColor"><path d="M5.5 3.5v9l7.5-4.5z"/></svg>
+          Watch feature demo
+        </a>
+      </div>
+      <figcaption class="visually-hidden">Pawvis moving the cursor by hand, live.</figcaption>
+    </figure>
+  </div>
+</section>
+
+<!-- ============================================================ GESTURES -->
+<section class="gestures" id="gestures" aria-labelledby="gestures-h">
+  <div class="container">
+    <p class="kicker mono" data-reveal>Gestures</p>
+    <h2 id="gestures-h" data-reveal>Your webcam is the <em class="serif grad">sensor</em>.</h2>
+    <p class="lede" data-reveal>
+      The camera already built into your Mac watches your hand and tracks its
+      21 joints many times a second, using Apple's Vision framework. Nothing to
+      wear, nothing to hold, no depth sensor, no hardware to buy. Sit down, hold
+      up a hand, and your Mac can already see it.
+    </p>
+    <p class="lede" data-reveal>
+      Tracking watches whenever it's on, but the cursor only follows once you
+      show an <strong>open hand</strong>: all four fingers up, thumb free. Close
+      a fist for a moment, or leave the frame, and it parks. A hand that's merely
+      visible, resting or typing or gesturing, never drags the cursor around.
+    </p>
+
+    <div class="card-grid">
+      <article class="card" data-reveal>
+        <img class="glyph" src="assets/gestures/move.svg" alt="" aria-hidden="true" width="48" height="48" loading="lazy">
+        <h3>Move</h3>
+        <p>Hold your hand open, fingers up, and move it. The cursor rides your palm.</p>
+      </article>
+
+      <article class="card" data-reveal>
+        <img class="glyph" src="assets/gestures/click.svg" alt="" aria-hidden="true" width="48" height="48" loading="lazy">
+        <h3>Click</h3>
+        <p>Dip your index finger, like tapping a mouse button. A quick release is always a clean click.</p>
+        <p class="card-note mono">measured against your middle finger, so tilting your hand can't click</p>
+      </article>
+
+      <article class="card" data-reveal>
+        <img class="glyph" src="assets/gestures/right-click-little.svg" alt="" aria-hidden="true" width="48" height="48" loading="lazy">
+        <h3>Right-click</h3>
+        <p>Dip your pinky the same way. Hold it down to right-drag. A third finger can middle-click, off by default.</p>
+        <p class="card-note mono">pinky by default, configurable</p>
+      </article>
+
+      <article class="card" data-reveal>
+        <img class="glyph" src="assets/gestures/drag.svg" alt="" aria-hidden="true" width="48" height="48" loading="lazy">
+        <h3>Drag &amp; hold</h3>
+        <p>Keep the finger down and move. Deliberate movement starts a drag immediately; a short window protects quick clicks from becoming accidental drags.</p>
+        <p class="card-note mono">the window length is a slider</p>
+      </article>
+
+      <article class="card" data-reveal>
+        <img class="glyph" src="assets/gestures/double-click.svg" alt="" aria-hidden="true" width="48" height="48" loading="lazy">
+        <h3>Double &amp; triple click</h3>
+        <p>Tap again quickly in the same spot. Chained clicks land where the first one did.</p>
+      </article>
+
+      <article class="card" data-reveal>
+        <svg class="glyph" viewBox="0 0 48 48" aria-hidden="true"><circle cx="24" cy="24" r="14"/><path class="accent" d="M24 6a18 18 0 0 1 18 18"/><circle class="dot" cx="24" cy="24" r="4"/></svg>
+        <h3>Dwell click</h3>
+        <p>Clicking without the finger dip: hold the cursor still on a target and the click fires on its own, the ring tightening as it counts down. Move away to arm the next one. Built for hands that can't manage a crisp dip; the cursor can also ride a fingertip instead of the palm.</p>
+        <p class="card-note mono">off by default · dwell time is a slider · never fires while pressing, scrolling or parked</p>
+      </article>
+
+      <article class="card card-wide" data-reveal>
+        <div class="glyph-row" aria-hidden="true">
+          <img class="glyph" src="assets/gestures/wiggle.svg" alt="" width="48" height="48" loading="lazy">
+          <img class="glyph" src="assets/gestures/wiggle-pointed.svg" alt="" width="48" height="48" loading="lazy">
+          <img class="glyph" src="assets/gestures/thumbs-up.svg" alt="" width="48" height="48" loading="lazy">
+          <img class="glyph" src="assets/gestures/thumbs-left.svg" alt="" width="48" height="48" loading="lazy">
+          <img class="glyph" src="assets/gestures/grab-up-right.svg" alt="" width="48" height="48" loading="lazy">
+        </div>
+        <h3>Custom gestures, your actions</h3>
+        <p>Wiggle your fingers at the camera, drum on invisible keys, hold a fist with the thumb up, down, left or right, hold a shaka, or bunch your fingertips and fling them at any edge. Or teach Pawvis a motion of your own: record it a few times and it learns to match it. Every gesture lives in <strong>Settings&nbsp;→&nbsp;Gestures</strong>, off until you give it an action: switch desktops, move windows, press any shortcut, open any app, run any command. Per-app actions let one gesture mean different things in different apps.</p>
+        <p class="card-note mono">nothing bound by default · per-app actions · train your own from the camera</p>
+      </article>
+
+      <article class="card" data-reveal>
+        <img class="glyph" src="assets/gestures/scroll.svg" alt="" aria-hidden="true" width="48" height="48" loading="lazy">
+        <h3>Scroll</h3>
+        <p>Fold your middle and ring fingers in, index and pinky up, then move your hand up and down. Switch on horizontal scrolling to go sideways too. The cursor parks while the pose is held.</p>
+        <p class="card-note mono">speed, direction and horizontal scrolling in Settings</p>
+      </article>
+
+      <article class="card" data-reveal>
+        <img class="glyph" src="assets/gestures/stop-tracking.svg" alt="" aria-hidden="true" width="48" height="48" loading="lazy">
+        <h3>Stop tracking</h3>
+        <p>Hold up both hands, fingers spread wide, and wave them across each other. Trade sides twice and tracking switches off, the same as the menu bar switch.</p>
+        <p class="card-note mono">optional, on by default; crossings configurable</p>
+      </article>
+
+
+      <article class="card card-wide" data-reveal>
+        <svg class="glyph" viewBox="0 0 48 48" aria-hidden="true"><path d="M12 17v-5h5M36 17v-5h-5M12 31v5h5M36 31v5h-5"/><circle cx="24" cy="24" r="4"/></svg>
+        <h3>Reach adapts to distance</h3>
+        <p>Auto mode sizes the tracking area from how big your hand looks, so the whole screen stays reachable up close <em>and</em> far away. Manual mode gives you a fixed area and a slider.</p>
+      </article>
+    </div>
+  </div>
+
+  <div class="container">
+    <p class="aside" data-reveal>
+      On screen, a claw rides your palm: open while pointing, purple while the
+      left button is held, blue for the right, pink for the middle, ringed in
+      light blue while scrolling, faded while control is parked. A ring
+      tightens as your click
+      forms, a pulse confirms every click, and small dots mark each detected
+      fingertip. The menu bar icon opens a live status panel (hands seen,
+      control armed, voice state, and a camera picker once more than one
+      camera is around) plus a Gesture Guide that walks through every
+      move, including the custom ones you bind. A short practice round, run
+      once after the welcome and again from Settings&nbsp;→&nbsp;About, teaches
+      the basics against live targets with the tracker's view of your hand
+      beside the board. And the menu opens a theremin: switch it on and your
+      hands play a real instrument, pitch at the antenna on the right, volume
+      over the loop on the left, with a scale magnet and a tuner to play in
+      tune, and recordings you can export as MP3 without anything leaving
+      your Mac. The mouse set is tunable in
+      <strong>Settings&nbsp;→&nbsp;Mouse</strong>; the bindable gestures live in
+      <strong>Settings&nbsp;→&nbsp;Gestures</strong>, and Settings&nbsp;→&nbsp;Tracking
+      can switch the mouse off entirely, leaving your hands as a remote that
+      only fires the gestures you assign.
+    </p>
+
+    <div class="shots" data-reveal>
+      <figure class="shot">
+        <img src="assets/app-gesture-guide.png" alt="The Pawvis Gesture Guide window, listing Take control, Move, Click, Drag / hold and Right-click, each illustrated with a drawing of the whole gesture: the hand before, an arrow, and the hand after." width="1300" height="855" loading="lazy">
+        <figcaption>The Gesture Guide ships in the app: every move, drawn as the pose you actually make, custom bindings included.</figcaption>
+      </figure>
+      <figure class="shot shot-tall">
+        <img src="assets/app-settings-custom.png" alt="The Pawvis Settings window on the Gestures tab: an Open Gesture Guide button, then every custom gesture, raised and pointed wiggles included, listed with a drawing of its pose, a menu naming its action or Not assigned, and a collapsed Tuning section." width="835" height="899" loading="lazy">
+        <figcaption>Settings&nbsp;→&nbsp;Gestures. Every gesture listed; give one an action to switch it on, tune it in its row.</figcaption>
+      </figure>
+      <figure class="shot shot-tall">
+        <img src="assets/app-settings-gestures.png" alt="The Pawvis Settings window on the Mouse tab, with an Open Gesture Guide button, sensitivity and click-vs-grab sliders and toggles for right-click and scroll." width="835" height="899" loading="lazy">
+        <figcaption>Settings&nbsp;→&nbsp;Mouse. Every threshold is a slider, not a guess.</figcaption>
+      </figure>
+      <figure class="shot shot-small">
+        <img src="assets/app-menu.png" alt="The Pawvis menu bar panel: a tracking switch, 'No hands in view', 'Voice control (beta) off', a Theremin row with an Open button, and buttons for Settings, Gesture Guide and Quit." width="600" height="434" loading="lazy">
+        <figcaption>The menu bar panel says what it can see, right now.</figcaption>
+      </figure>
+      <figure class="shot">
+        <img src="assets/app-theremin.png" alt="The Pawvis Theremin window: a dark stage with a pitch antenna on the right, a volume loop at the bottom left, two tracked hands, a note ruler and a tuner reading A4, a scope, a recording strip, and sound, pitch and hands controls on the right." width="1300" height="938" loading="lazy">
+        <figcaption>The theremin. Your right hand's distance to the antenna is the pitch, your left hand's height is the volume; record it and export MP3.</figcaption>
+      </figure>
+    </div>
+  </div>
+</section>
+
+<!-- ============================================================ USE CASES -->
+<section class="usecases" id="usecases" aria-labelledby="usecases-h">
+  <div class="container">
+    <p class="kicker mono" data-reveal>Made for</p>
+    <h2 id="usecases-h" data-reveal>Four reasons to raise a <em class="serif grad">hand</em>.</h2>
+    <p class="lede" data-reveal>
+      Concrete moments people actually reach for Pawvis instead of the mouse
+      sitting right next to them.
+    </p>
+
+    <div class="card-grid usecase-grid" data-reveal>
+      <article class="card">
+        <svg class="glyph" viewBox="0 0 48 48" aria-hidden="true"><rect x="15" y="13" width="7" height="22" rx="3.5"/><rect x="26" y="13" width="7" height="22" rx="3.5"/></svg>
+        <h3>Rest your wrists</h3>
+        <p>Read, scroll, and browse with an open hand instead of a grip. A mouse-free stretch for the parts of the day an RSI habit already asks you to take one.</p>
+      </article>
+
+      <article class="card">
+        <svg class="glyph" viewBox="0 0 48 48" aria-hidden="true"><rect x="7" y="11" width="34" height="21" rx="3"/><path d="M19 39h10M24 32v7"/><path d="M20 17l9 5-9 5z"/></svg>
+        <h3>Present from across the room</h3>
+        <p>Switch Tracking to custom gestures only and your hands become a remote, nothing in your pocket, nothing to plug in. Bind a gesture to advance slides or hit play, and drive the whole deck from the back of the room.</p>
+      </article>
+
+      <article class="card">
+        <svg class="glyph" viewBox="0 0 48 48" aria-hidden="true"><rect x="13" y="7" width="22" height="34" rx="2"/><path d="M18 16h12M18 22h12M18 28h8"/></svg>
+        <h3>Hands full, screen far</h3>
+        <p>Flour on your hands, coolant on your gloves, chemicals you don't want anywhere near a keyboard: raise a hand at the screen anyway. Fold two fingers to scroll the recipe or the datasheet, dip one to click, and touch nothing.</p>
+      </article>
+
+      <article class="card">
+        <svg class="glyph" viewBox="0 0 48 48" aria-hidden="true"><circle cx="24" cy="24" r="15"/><path d="M17 25l5 5 10-12"/></svg>
+        <h3>Accessibility</h3>
+        <p>For anyone who finds a physical mouse the obstacle rather than the tool: hands or a spoken word become the input instead, and the code is open to inspect. Pawvis is still young, working toward real accessibility-grade reliability, not claiming to be there yet.</p>
+      </article>
+    </div>
+  </div>
+</section>
+
+<!-- ============================================================ VOICE -->
+<section class="voice" id="voice" aria-labelledby="voice-h">
+  <div class="container">
+    <p class="kicker mono" data-reveal>Voice <span class="beta-tag">beta</span></p>
+    <h2 id="voice-h" data-reveal>Talk to your Mac<br>by <em class="serif grad">name</em></h2>
+
+    <p class="lede lede-wide" data-reveal>
+      Switch it on in <strong>Settings&nbsp;→&nbsp;Voice&nbsp;(Beta)</strong>, press
+      <strong>Start</strong> in the menu bar, and say the wake word. Every command
+      begins with it, so anything you say that isn't meant for Pawvis is ignored:
+      never acted on, never typed, never put on screen.
+    </p>
+
+    <div class="say-block" data-reveal>
+      <p class="say-label mono" aria-hidden="true">
+        <svg viewBox="0 0 24 24" width="15" height="15" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"><rect x="9" y="2.5" width="6" height="11" rx="3"/><path d="M5.5 11a6.5 6.5 0 0 0 13 0M12 17.5V21"/></svg>
+        out loud
+      </p>
+      <ul class="chip-grid mono">
+        <li class="chip"><span class="wake">Pawvis,</span> go to github.com</li>
+        <li class="chip"><span class="wake">Pawvis,</span> type good morning</li>
+        <li class="chip"><span class="wake">Pawvis,</span> press command shift T</li>
+        <li class="chip"><span class="wake">Pawvis,</span> open Notes</li>
+        <li class="chip"><span class="wake">Pawvis,</span> switch to Chrome</li>
+        <li class="chip"><span class="wake">Pawvis,</span> close the window</li>
+        <li class="chip"><span class="wake">Pawvis,</span> scroll down a page</li>
+        <li class="chip chip-accent"><span class="wake">Pawvis,</span> click sign in</li>
+        <li class="chip chip-accent"><span class="wake">Pawvis,</span> open Notes and start a new note</li>
+        <li class="chip"><span class="wake">Pawvis,</span> stop listening</li>
+      </ul>
+    </div>
+
+    <p class="fine" data-reveal>
+      The wake word is configurable, and mishearings are tolerated. Speech
+      recognition is Apple's on-device engine: private, free, no API key, no
+      cloud. Anything that isn't a set phrase goes to on-device
+      Apple&nbsp;Intelligence, which carries it out step by step: it reads the
+      screen, acts, looks again, and repeats until the request is done, up to
+      eight steps. Say the wake word and &ldquo;stop&rdquo; to cancel. That
+      part needs macOS&nbsp;26; everything else works without it.
+    </p>
+
+    <article class="agent-card" data-reveal>
+      <p class="agent-tag mono">optional&nbsp;&nbsp;·&nbsp;&nbsp;off by default</p>
+      <h3>Or hand the whole command to an <em class="serif grad">agent</em></h3>
+      <p>
+        Point Pawvis at an agent CLI you already have installed,
+        <strong>Claude&nbsp;Code</strong> or <strong>Codex</strong>, and it stops
+        parsing your speech and starts delegating it. Say
+        <span class="mono say">&ldquo;Pawvis, clean up my downloads folder&rdquo;</span>
+        and everything after the wake word is piped to the agent to carry out
+        with computer use, running headless in the background.
+      </p>
+      <ul class="agent-points">
+        <li>By default the command is read back on screen first and sent only after you say <span class="mono say">&ldquo;Pawvis, yes&rdquo;</span>; &ldquo;no&rdquo;, silence, or a newer command cancels it.</li>
+        <li>Runs go one at a time, and every hand-off lands in a local log only you can read, instruction and outcome both.</li>
+        <li>A panel streams the agent's output live while it works, with a <strong>Cancel</strong> button.</li>
+        <li>Running sessions stay listed, and cancellable, under Settings&nbsp;→&nbsp;Voice.</li>
+        <li>The outcome, success or failure, always flashes in the on-screen capsule.</li>
+        <li>&ldquo;Pawvis, stop listening&rdquo; stays local, so you can always shut it off instantly.</li>
+      </ul>
+      <p class="agent-warn">
+        <strong>Read this part twice: the agent does not ask.</strong>
+        Claude&nbsp;Code and Codex are launched with their own permission
+        prompts turned off, so nothing pauses to confirm anything. Whatever the
+        agent was handed, it carries out, with your account, your files and
+        your logged-in sessions: deleting things, installing things, running
+        shell commands, sending things on your behalf. Speech recognition is
+        not perfect, and a misheard command is still executed. This is also the
+        one mode that sends what you say beyond your Mac. It ships off by
+        default, and Pawvis makes you accept a warning dialog before it will
+        turn on. The spoken read-back is the one check standing in front of a
+        send, you can switch it off, and once a command is sent nothing asks
+        again. Turning it on is your call and your
+        responsibility: no liability is accepted for what an agent does with
+        your machine, however it was asked.
+      </p>
+    </article>
+  </div>
+</section>
+
+<!-- ============================================================ PRIVACY -->
+<section class="privacy" id="privacy" aria-labelledby="privacy-h">
+  <div class="container">
+    <p class="kicker mono" data-reveal>Privacy</p>
+    <h2 id="privacy-h" class="privacy-statement" data-reveal>
+      Nothing leaves your Mac<br>unless you <em class="serif grad">ask</em> it to.
+    </h2>
+
+    <div class="pillar-grid">
+      <article class="pillar" data-reveal>
+        <p class="pillar-tag mono">on-device</p>
+        <h3>Hand tracking</h3>
+        <p>Apple's Vision framework, running entirely on your machine. Camera frames are processed in memory and discarded.</p>
+      </article>
+      <article class="pillar" data-reveal>
+        <p class="pillar-tag mono">on-device</p>
+        <h3>Speech recognition</h3>
+        <p>Apple's on-device engine: SpeechAnalyzer on macOS&nbsp;26+, SFSpeechRecognizer before that. Voice audio never leaves your Mac.</p>
+      </article>
+      <article class="pillar" data-reveal>
+        <p class="pillar-tag mono">on-device</p>
+        <h3>Visual commands</h3>
+        <p>On-device Apple&nbsp;Intelligence reads the screen around your pointer. Its snapshots stay in memory, never written to disk, never uploaded.</p>
+      </article>
+    </div>
+
+    <ul class="fact-list" data-reveal>
+      <li>The menu bar icon carries a dot for as long as the mic is live, and an on-screen pill announces listening, then fades so it isn't sitting on your screen all day.</li>
+      <li>The claw overlay is excluded from screenshots and screen recordings by default. (There's a toggle if you want to record a demo.)</li>
+      <li>No API key, no account, no cloud service in the setup you get out of the box. The optional agent hand-off is the one exception, and it stays off until you switch it on.</li>
+    </ul>
+  </div>
+</section>
+
+<!-- ============================================================ COMPARE -->
+<section class="compare" id="compare" aria-labelledby="compare-h">
+  <div class="container">
+    <p class="kicker mono" data-reveal>Compare</p>
+    <h2 id="compare-h" data-reveal>What your Mac already <em class="serif grad">has</em>.</h2>
+    <p class="lede" data-reveal>
+      macOS already ships three ways to go without a mouse: Head Pointer,
+      Voice Control, and Dwell. Here's an honest read on when each one is the
+      better choice, and when Pawvis is.
+    </p>
+
+    <div class="card-grid compare-grid" data-reveal>
+      <article class="card compare-card">
+        <p class="pillar-tag mono">macOS built-in</p>
+        <h3>Head Pointer</h3>
+        <dl>
+          <div><dt>What it is</dt><dd>A head-tracking cursor built into macOS Accessibility. Tilt your head and the pointer follows; it still needs a separate click method, often Dwell, to press anything.</dd></div>
+          <div><dt>Better choice when</dt><dd>Zero install, and hand or wrist mobility, not head mobility, is the actual limitation.</dd></div>
+          <div><dt>Pawvis instead when</dt><dd>Sustained head movement strains your neck, or you want real gestures, not just a cursor, bound to shortcuts and apps.</dd></div>
+        </dl>
+      </article>
+
+      <article class="card compare-card">
+        <p class="pillar-tag mono">macOS built-in</p>
+        <h3>Voice Control</h3>
+        <dl>
+          <div><dt>What it is</dt><dd>Apple's full voice command system: numbered or grid overlays for precise clicks, plus dictation, built into every Mac.</dd></div>
+          <div><dt>Better choice when</dt><dd>Your hands are the whole obstacle, not just the mouse, and you want Apple's most mature, most deeply integrated accessibility tool.</dd></div>
+          <div><dt>Pawvis instead when</dt><dd>You want a cursor that just moves with your hand instead of calling out grid numbers for every click.</dd></div>
+        </dl>
+      </article>
+
+      <article class="card compare-card">
+        <p class="pillar-tag mono">macOS built-in</p>
+        <h3>Dwell</h3>
+        <dl>
+          <div><dt>What it is</dt><dd>A hover-to-click method in macOS Accessibility. Hold the pointer still on a target and it clicks itself after a timer.</dd></div>
+          <div><dt>Better choice when</dt><dd>You're pairing it with a pointing method that has no click gesture of its own, like pure head tracking.</dd></div>
+          <div><dt>Pawvis instead when</dt><dd>You want a deliberate click, a finger dip, instead of racing a countdown every time you pause to look at something.</dd></div>
+        </dl>
+      </article>
+    </div>
+
+    <p class="aside" data-reveal>
+      All three ship free on every Mac, with years of Apple's own
+      accessibility work behind them: for plenty of people, one of the
+      built-ins is simply the right answer. Pawvis is a different bet: hands
+      as the input, gestures you train yourself and bind to a shortcut, an
+      app, a window snap, a desktop switch, or play/pause, and the whole
+      thing is open source, so you (or anyone else) can read exactly what it
+      does.
+    </p>
+  </div>
+</section>
+
+<!-- ============================================================ FAQ -->
+<section class="faq" id="faq" aria-labelledby="faq-h">
+  <div class="container">
+    <p class="kicker mono" data-reveal>FAQ</p>
+    <h2 id="faq-h" data-reveal>Questions people actually <em class="serif grad">ask</em>.</h2>
+
+    <div class="faq-list" data-reveal>
+      <details class="faq-item">
+        <summary>Can I use Zoom while Pawvis uses the camera?</summary>
+        <p>Often, yes. macOS can share the built-in camera between apps on most modern Macs, so Zoom and Pawvis can both have it open at once. If another app ever takes exclusive control, Pawvis simply stops getting frames until it's released, and hand tracking pauses right along with it.</p>
+      </details>
+
+      <details class="faq-item">
+        <summary>What does it cost in battery or CPU?</summary>
+        <p>Tracking runs Vision hand-pose inference on every camera frame while it's on, so there's a real, continuous cost, lighter on Apple silicon than on Intel. Switch tracking off from the menu bar (or quit the app) when you're not using it and that cost goes to zero.</p>
+      </details>
+
+      <details class="faq-item">
+        <summary>Does it work in low light, or with an external webcam?</summary>
+        <p>Vision needs a reasonably lit hand to find and track, so a dim room or heavy backlighting makes it flaky, the same as any camera-based tracking. Any camera macOS can see works: the built-in one, a USB webcam, or your iPhone as a Continuity Camera (see below). Pick it in Settings&nbsp;→&nbsp;General or from the menu bar.</p>
+      </details>
+
+      <details class="faq-item">
+        <summary>Can I use my iPhone as the camera?</summary>
+        <p>Yes. Whenever macOS offers it as a Continuity Camera (nearby, signed in to the same Apple Account, over a cable or not) it appears in the camera picker in Settings&nbsp;→&nbsp;General and in the menu bar; pick it and Pawvis tracks your hand through it. Continuity Camera uses the iPhone's rear lenses, not the selfie camera, so point the back of the phone at you; if Pawvis says the camera shows no image, the lens is looking at nothing. Apple gives Mac apps no way to reach the iPhone's front camera, so there is no front/rear choice to offer. Pawvis never switches cameras on its own: Automatic is your Mac's built-in camera. Unplug the phone and tracking moves to the built-in camera right away and tells you, the picker shows your pick as "not connected", and Pawvis returns to it the moment it is back.</p>
+      </details>
+
+      <details class="faq-item">
+        <summary>Intel or Apple silicon?</summary>
+        <p>Both, macOS 14 or later either way. Hand tracking leans on Apple's Neural Engine, so it runs noticeably lighter on Apple silicon than on an Intel Mac.</p>
+      </details>
+
+      <details class="faq-item">
+        <summary>Why does voice's step-by-step autopilot need macOS 26?</summary>
+        <p>That mode runs on Apple Intelligence's on-device model, which macOS only ships starting with version 26. Everything else in voice, the wake word, the built-in commands, plain speech recognition, works on macOS 14 already.</p>
+      </details>
+
+      <details class="faq-item">
+        <summary>Is the theremin a real instrument or a toy?</summary>
+        <p>It is built to be played. The pitch axis is linear in semitones (equal hand travel is an equal interval) over a range you choose, there is a tuner reading the note and cents, a glide control, five voices with brightness, vibrato and reverb, and a scale magnet that pulls the pitch toward the notes of a scale as hard or as gently as you like, so you can actually play in tune while you learn; switch it off for the real, continuous instrument. Record a take and export it as MP3 or 24-bit WAV. The MP3 encoder is inside Pawvis, so exporting never touches a server. Camera-based tracking adds some latency and jitter compared with a real antenna, so treat it as an expressive lead instrument rather than a precision one.</p>
+      </details>
+
+      <details class="faq-item">
+        <summary>Is anything sent to the cloud?</summary>
+        <p>No, not by default. Hand tracking, speech recognition, and visual commands all run on-device; the one exception is the optional agent hand-off, off until you switch it on, which sends what you say to Claude Code or Codex. See the <a href="#privacy">Privacy section</a> above for exactly what that covers.</p>
+      </details>
+    </div>
+  </div>
+</section>
+
+<!-- ============================================================ INSTALL -->
+<section class="install" id="install" aria-labelledby="install-h">
+  <div class="container">
+    <p class="kicker mono" data-reveal>Install</p>
+    <h2 id="install-h" data-reveal>Thirty seconds to <em class="serif grad">paws</em>-on</h2>
+
+    <ol class="steps">
+      <li class="step" data-reveal>
+        <span class="step-num mono" aria-hidden="true">01</span>
+        <h3>Download</h3>
+        <p><a href="https://github.com/alexandriax/pawvis/releases/latest/download/Pawvis.zip">Pawvis.zip</a>, always the latest release.</p>
+      </li>
+      <li class="step" data-reveal>
+        <span class="step-num mono" aria-hidden="true">02</span>
+        <h3>Unzip</h3>
+        <p>Releases are signed with a Developer&nbsp;ID and notarized by Apple, so it opens normally, with no right-click&nbsp;→&nbsp;Open.</p>
+      </li>
+      <li class="step" data-reveal>
+        <span class="step-num mono" aria-hidden="true">03</span>
+        <h3>Drag to Applications</h3>
+        <p>Pawvis lives in your menu bar and starts with you at login. (There's a toggle, and it won't put itself back.)</p>
+      </li>
+    </ol>
+
+    <div class="perm-row" data-reveal>
+      <h3 class="perm-title">On first run, it asks for</h3>
+      <ul class="perm-grid">
+        <li><strong>Camera</strong><span>Hand tracking. Frames are processed in memory and discarded.</span></li>
+        <li><strong>Accessibility</strong><span>Moving the cursor and clicking. Tracking runs without it, but clicks won't land until it's granted.</span></li>
+        <li><strong>Microphone</strong><span>Only when you first start voice control.</span></li>
+        <li><strong>Screen Recording <em>(optional)</em></strong><span>Lets visual voice commands OCR what accessibility can't describe. Everything else works without it.</span></li>
+        <li><strong>Notifications <em>(optional)</em></strong><span>Asked the first time an update is actually waiting, never at launch. Say no and new versions still show in the menu bar.</span></li>
+      </ul>
+    </div>
+
+    <div class="cta-row cta-center" data-reveal>
+      <a class="btn btn-primary" href="https://github.com/alexandriax/pawvis/releases/latest/download/Pawvis.zip">
+        <svg viewBox="0 0 16 16" width="16" height="16" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M8 2v8m0 0 3.2-3.2M8 10 4.8 6.8M2.5 13.5h11"/></svg>
+        Download for macOS
+      </a>
+    </div>
+    <p class="meta-line mono" data-reveal>Asks for the first two in context, then a skippable two-minute practice round teaches the moves against live targets.</p>
+    <p class="meta-line mono" data-reveal>Checks for updates once a day, tells you in a notification, and installs them itself from Settings&nbsp;→&nbsp;About.</p>
+  </div>
+</section>
+
+</main>
+
+<!-- ============================================================ FOOTER -->
+<footer class="footer">
+  <div class="container footer-inner">
+    <a class="wordmark" href="#top" aria-label="Pawvis, back to top">
+      <img src="assets/icon-512.png" alt="" width="512" height="512" aria-hidden="true">
+      <span>Pawvis</span>
+    </a>
+    <nav class="footer-links" aria-label="Project links">
+      <a href="https://github.com/alexandriax/pawvis">View on GitHub</a>
+      <a href="https://github.com/alexandriax/pawvis/releases/latest">Latest release</a>
+      <a href="https://github.com/alexandriax/pawvis/blob/main/LICENSE">MIT license</a>
+    </nav>
+    <p class="footer-disclaimer">
+      <strong>A note on what this app is.</strong> Pawvis operates your
+      computer. It moves the real cursor and posts real clicks, drags and
+      scrolls on your behalf, so a stray gesture can click whatever happens to
+      be under the pointer. With voice control switched on it can also open
+      apps, type, and press keys, and with the optional agent hand-off enabled
+      it can run whatever the agent decides to do, without asking first. Take a
+      few minutes to get the hang of it somewhere harmless, and keep the menu
+      bar toggle in reach. Pawvis is provided as is, without warranty of any
+      kind: its developer accepts no liability for any action taken with it,
+      intentional or not, or for any resulting loss or damage. You are
+      responsible for what happens on your machine. Please use it responsibly.
+    </p>
+    <p class="footer-line">Made with opposable thumbs, so you can point without one.</p>
+  </div>
+</footer>
+
+<script src="site.js" defer></script>
+</body>
+</html>
